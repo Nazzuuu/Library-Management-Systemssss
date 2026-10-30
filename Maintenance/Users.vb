@@ -11,6 +11,21 @@ Public Class Users
 
     Private isBackspacing As Boolean = False
 
+    ' ===== EDIT MODE STATE (same pattern as Author form) =====
+    Private isEditMode As Boolean = False
+    Private editUserID As Integer = 0
+    Private oldEmail As String = ""
+    Private oldRole As String = ""
+    Private oldValueString As String = ""
+
+    ' Original positions of buttons (para ma-restore sa uireset)
+    Private addOriginalLocation As Point
+    Private clearOriginalLocation As Point
+
+    ' Icons ng Edit / Delete column (pen at trash can)
+    Private ReadOnly EditIcon As String = ChrW(&HD83D) & ChrW(&HDD89)
+    Private ReadOnly DeleteIcon As String = ChrW(&HD83D) & ChrW(&HDDD1)
+
     Public Sub LoadStaffData()
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
         Dim com As String = "SELECT * FROM `user_staff_tbl`"
@@ -26,6 +41,7 @@ Public Class Users
             DataGridView1.EnableHeadersVisualStyles = False
             DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(207, 58, 109)
             DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
+            ApplyRoleColumns()
             DataGridView1.ClearSelection()
             DataGridView1.CurrentCell = Nothing
         Catch ex As Exception
@@ -39,6 +55,9 @@ Public Class Users
     End Sub
 
     Private Sub Users_Staffs_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+
+        addOriginalLocation = btnadd.Location
+        clearOriginalLocation = btnclear.Location
 
         DisablePaste_AllTextBoxes()
         'GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)
@@ -70,6 +89,7 @@ Public Class Users
             Await GlobalVarsModule.LoadToGridAsync(DataGridView1, "SELECT * FROM `user_staff_tbl`")
             If DataGridView1.Columns.Contains("ID") Then DataGridView1.Columns("ID").Visible = False
             If DataGridView1.Columns.Contains("Password") Then DataGridView1.Columns("Password").Visible = False
+            ApplyRoleColumns()
             DataGridView1.ClearSelection()
             DataGridView1.CurrentCell = Nothing
             DataGridView1.EnableHeadersVisualStyles = False
@@ -84,6 +104,76 @@ Public Class Users
 
         DataGridView1.ClearSelection()
 
+    End Sub
+
+    Private Function IsStaffRole() As Boolean
+        Return GlobalVarsModule.GlobalRole = "Staff" OrElse GlobalVarsModule.GlobalRole = "Assistant Librarian"
+    End Function
+
+
+    Private Sub ApplyRoleColumns()
+        Try
+            If DataGridView1.Columns.Count = 0 Then Exit Sub
+
+            EnsureButtonColumn("Edit", EditIcon)
+            EnsureButtonColumn("Delete", DeleteIcon)
+
+            Dim lastIndex As Integer = DataGridView1.Columns.Count - 1
+            DataGridView1.Columns("Edit").DisplayIndex = lastIndex - 1
+            DataGridView1.Columns("Delete").DisplayIndex = lastIndex
+
+            DataGridView1.Columns("Edit").Visible = True
+            DataGridView1.Columns("Delete").Visible = Not IsStaffRole()
+
+            For Each row As DataGridViewRow In DataGridView1.Rows
+
+                If DataGridView1.Columns.Contains("Edit") Then
+                    row.Cells("Edit").Style.Alignment =
+                        DataGridViewContentAlignment.MiddleCenter
+                End If
+
+                If DataGridView1.Columns.Contains("Delete") Then
+                    row.Cells("Delete").Style.Alignment =
+                        DataGridViewContentAlignment.MiddleCenter
+                End If
+
+            Next
+
+        Catch
+        End Try
+    End Sub
+
+    Private Sub EnsureButtonColumn(colName As String, icon As String)
+
+        Dim col As DataGridViewButtonColumn
+
+        If DataGridView1.Columns.Contains(colName) Then
+            col = TryCast(DataGridView1.Columns(colName), DataGridViewButtonColumn)
+            If col Is Nothing Then Exit Sub
+        Else
+            col = New DataGridViewButtonColumn()
+            col.Name = colName
+            col.HeaderText = colName
+            DataGridView1.Columns.Add(col)
+        End If
+
+        col.Text = icon
+        col.UseColumnTextForButtonValue = True
+        col.FlatStyle = FlatStyle.Standard
+        col.SortMode = DataGridViewColumnSortMode.NotSortable
+        col.AutoSizeMode = DataGridViewAutoSizeColumnMode.None
+        col.Width = 55
+        col.Resizable = DataGridViewTriState.False
+        col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter
+
+        If col.DefaultCellStyle.Font Is Nothing OrElse col.DefaultCellStyle.Font.Name <> "Segoe UI Emoji" Then
+            col.DefaultCellStyle.Font = New Font("Segoe UI Emoji", 9)
+        End If
+
+    End Sub
+
+    Private Sub DataGridView1_DataBindingComplete(sender As Object, e As DataGridViewBindingCompleteEventArgs) Handles DataGridView1.DataBindingComplete
+        ApplyRoleColumns()
     End Sub
 
     Public Sub LoadUserData()
@@ -114,6 +204,7 @@ Public Class Users
                     DataGridView1.AutoGenerateColumns = True
                     DataGridView1.DataSource = Nothing
                     DataGridView1.DataSource = dt
+                    ApplyRoleColumns()
                 End Using
             End Using
 
@@ -152,10 +243,10 @@ Public Class Users
 
     Public Sub uidisplay()
 
-        btnedit.Location = New Point(30, 227)
+
+        btnadd.Location = New Point(30, 227)
         btnclear.Location = New Point(158, 227)
-        btnadd.Visible = False
-        btndelete.Visible = False
+        btnadd.Visible = True
 
         rbassistant.Visible = False
         rbstaff.Visible = False
@@ -168,11 +259,10 @@ Public Class Users
 
     Public Sub uireset()
 
-        btnclear.Location = New Point(417, 227)
-        btnedit.Location = New Point(158, 227)
+        If Not addOriginalLocation.IsEmpty Then btnadd.Location = addOriginalLocation
+        If Not clearOriginalLocation.IsEmpty Then btnclear.Location = clearOriginalLocation
 
         btnadd.Visible = True
-        btndelete.Visible = True
 
         rbassistant.Visible = True
         rbstaff.Visible = True
@@ -194,6 +284,157 @@ Public Class Users
         End If
     End Sub
 
+
+    Private Sub DataGridView1_CellContentClick(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellContentClick
+
+        If e.RowIndex < 0 Then Exit Sub
+
+        Dim row As DataGridViewRow = DataGridView1.Rows(e.RowIndex)
+        Dim colName As String = DataGridView1.Columns(e.ColumnIndex).Name
+
+        If colName = "Edit" Then
+
+            GlobalVarsModule.PauseAutoRefresh(DataGridView1)
+
+            editUserID = CInt(row.Cells("ID").Value)
+
+            oldEmail = row.Cells("Email").Value.ToString().Trim()
+            oldRole = row.Cells("Role").Value.ToString().Trim()
+
+            oldValueString =
+                $"{row.Cells("FirstName").Value.ToString().Trim()}|{row.Cells("LastName").Value.ToString().Trim()}|{row.Cells("MiddleInitial").Value.ToString().Trim()}|{row.Cells("Username").Value.ToString().Trim()}|{row.Cells("Password").Value.ToString().Trim()}|{row.Cells("Email").Value.ToString().Trim()}|{row.Cells("ContactNumber").Value.ToString().Trim()}|{row.Cells("Address").Value.ToString().Trim()}|{row.Cells("Gender").Value.ToString().Trim()}|{row.Cells("Role").Value.ToString().Trim()}"
+
+            FillFieldsFromRow(row)
+
+            isEditMode = True
+
+            DataGridView1.ClearSelection()
+            row.Selected = True
+
+            txtfname.Focus()
+
+
+        ElseIf colName = "Delete" Then
+
+            If IsStaffRole() Then Exit Sub
+
+            Dim ID As Integer = CInt(row.Cells("ID").Value)
+            Dim role As String = row.Cells("Role").Value.ToString()
+            Dim staffName As String = $"{row.Cells("LastName").Value}, {row.Cells("FirstName").Value} ({role})"
+
+            Dim isLoggedIn As Boolean = False
+
+            Try
+                Using conCheck As New MySqlConnection(GlobalVarsModule.connectionString)
+                    conCheck.Open()
+                    Dim checkCmd As New MySqlCommand("SELECT is_logged_in FROM user_staff_tbl WHERE ID = @id", conCheck)
+                    checkCmd.Parameters.AddWithValue("@id", ID)
+
+                    Dim result = checkCmd.ExecuteScalar()
+                    If result IsNot Nothing AndAlso result IsNot DBNull.Value AndAlso Convert.ToInt32(result) = 1 Then
+                        isLoggedIn = True
+                    End If
+                End Using
+            Catch ex As Exception
+                MsgBox("Error checking login status: " & ex.Message, vbCritical)
+                Return
+            End Try
+
+            If isLoggedIn Then
+                MsgBox($"Cannot delete {staffName}. This account is currently logged in on another device.", vbExclamation, "Delete Blocked")
+                Exit Sub
+            End If
+
+            Dim dialogResult As DialogResult = MessageBox.Show(
+                "Are you sure you want to delete this staff member?",
+                "Confirm Delete",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning)
+
+            If dialogResult = DialogResult.Yes Then
+
+                Try
+                    Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                        con.Open()
+
+                        Dim delete As New MySqlCommand("DELETE FROM `user_staff_tbl` WHERE `ID` = @id", con)
+                        delete.Parameters.AddWithValue("@id", ID)
+                        delete.ExecuteNonQuery()
+
+                        LogAudit(
+                            actionType:="DELETE",
+                            formName:="USER STAFF FORM",
+                            description:=$"Deleted staff member: {staffName}",
+                            recordID:=ID.ToString()
+                        )
+
+                        For Each form In Application.OpenForms
+                            If TypeOf form Is AuditTrail Then
+                                DirectCast(form, AuditTrail).refreshaudit()
+                            End If
+                        Next
+
+                        MsgBox("User deleted successfully.", vbInformation)
+
+                        Dim count As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl`", con)
+                        Dim rowCount As Long = Convert.ToInt64(count.ExecuteScalar())
+
+                        If rowCount = 0 Then
+                            Dim reset As New MySqlCommand("ALTER TABLE `user_staff_tbl` AUTO_INCREMENT = 1", con)
+                            reset.ExecuteNonQuery()
+                        End If
+                    End Using
+
+                    LoadStaffData()
+                    clearfields()
+                    ResumeAutoRefresh(DataGridView1)
+
+                Catch ex As Exception
+                    MsgBox(ex.Message, vbCritical)
+                End Try
+            End If
+
+        End If
+
+    End Sub
+
+    Private Sub FillFieldsFromRow(row As DataGridViewRow)
+
+        txtfname.Text = If(IsDBNull(row.Cells("FirstName").Value), String.Empty, row.Cells("FirstName").Value.ToString())
+        txtlname.Text = If(IsDBNull(row.Cells("LastName").Value), String.Empty, row.Cells("LastName").Value.ToString())
+        txtusername.Text = If(IsDBNull(row.Cells("Username").Value), String.Empty, row.Cells("Username").Value.ToString())
+        txtemail.Text = If(IsDBNull(row.Cells("Email").Value), String.Empty, row.Cells("Email").Value.ToString())
+        txtcontactnumber.Text = If(IsDBNull(row.Cells("ContactNumber").Value), String.Empty, row.Cells("ContactNumber").Value.ToString())
+        txtpassword.Text = If(IsDBNull(row.Cells("Password").Value), String.Empty, row.Cells("Password").Value.ToString())
+
+        txtaddress.Text = If(IsDBNull(row.Cells("Address").Value), String.Empty, row.Cells("Address").Value.ToString())
+
+        Dim gender As String = If(IsDBNull(row.Cells("Gender").Value), String.Empty, row.Cells("Gender").Value.ToString())
+        rbmale.Checked = (gender = "Male")
+        rbfemale.Checked = (gender = "Female")
+
+
+        Dim role As String = If(IsDBNull(row.Cells("Role").Value), String.Empty, row.Cells("Role").Value.ToString())
+
+        rbassistant.Checked = (role = "Assistant Librarian")
+        rbstaff.Checked = (role = "Staff")
+
+        Dim middleName As String = If(IsDBNull(row.Cells("MiddleInitial").Value), String.Empty, row.Cells("MiddleInitial").Value.ToString())
+
+        If middleName = "N/A" Then
+            CheckBox2.Checked = True
+            txtmname.Text = ""
+            txtmname.Enabled = False
+        Else
+            CheckBox2.Checked = False
+            txtmname.Text = middleName
+            txtmname.Enabled = True
+        End If
+
+        txtemail_TextChanged(txtemail, EventArgs.Empty)
+        txtpass(txtpassword, EventArgs.Empty)
+
+    End Sub
 
     Private Sub btnadd_Click(sender As Object, e As EventArgs) Handles btnadd.Click
 
@@ -241,47 +482,13 @@ Public Class Users
             Exit Sub
         End If
 
-        If String.IsNullOrWhiteSpace(firstName) OrElse String.IsNullOrWhiteSpace(lastName) OrElse String.IsNullOrWhiteSpace(user) OrElse String.IsNullOrWhiteSpace(pass) OrElse String.IsNullOrWhiteSpace(email) Then
-            MsgBox("Please fill in all the required fields before email verification.", vbExclamation, "Missing Information")
-            Exit Sub
-        End If
-
-
-        If Not (rbmale.Checked Or rbfemale.Checked) Then
-            MsgBox("Please select a gender before email verification.", vbExclamation, "Missing Information")
-            Exit Sub
-        End If
-
-        If Not (rbassistant.Checked Or rbstaff.Checked) Then
-            MsgBox("Please select a role before email verification.", vbExclamation, "Missing Information")
-            Exit Sub
-        End If
-
-        Dim generatedOTP As String = GenerateOTP()
-
-        If SendVerificationEmail(email, generatedOTP) Then
-            Dim userOTP As String = InputBox("A verification code has been sent to " & email & ". Please enter the 6-digit code below:", "Email Verification")
-            If String.IsNullOrWhiteSpace(userOTP) Then
-                MessageBox.Show("Verification cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                Return
-            End If
-            If userOTP <> generatedOTP Then
-                MessageBox.Show("Invalid verification code. Registration cancelled.", "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Return
-            End If
-        Else
-
-            Return
-        End If
-
-
         Dim gender As String = ""
         If rbmale.Checked Then
             gender = "Male"
         ElseIf rbfemale.Checked Then
             gender = "Female"
         Else
-            MsgBox("Please select a gender.", vbExclamation, "Missing Information")
+            MsgBox("Please select a gender before email verification.", vbExclamation, "Missing Information")
             Exit Sub
         End If
 
@@ -291,8 +498,28 @@ Public Class Users
         ElseIf rbstaff.Checked Then
             role = "Staff"
         Else
-            MsgBox("Please select a role.", vbExclamation, "Missing Information")
+            MsgBox("Please select a role before email verification.", vbExclamation, "Missing Information")
             Exit Sub
+        End If
+
+        Dim needOTP As Boolean = (Not isEditMode) OrElse (Not oldEmail.Equals(email, StringComparison.OrdinalIgnoreCase))
+
+        If needOTP Then
+            Dim generatedOTP As String = GenerateOTP()
+
+            If SendVerificationEmail(email, generatedOTP) Then
+                Dim userOTP As String = InputBox("A verification code has been sent to " & email & ". Please enter the 6-digit code below:", "Email Verification")
+                If String.IsNullOrWhiteSpace(userOTP) Then
+                    MessageBox.Show("Verification cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return
+                End If
+                If userOTP <> generatedOTP Then
+                    MessageBox.Show(If(isEditMode, "Invalid verification code. Update cancelled.", "Invalid verification code. Registration cancelled."), "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    Return
+                End If
+            Else
+                Return
+            End If
         End If
 
         Dim middleName As String
@@ -306,9 +533,24 @@ Public Class Users
         Try
             con.Open()
 
-            Dim Coms As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl` WHERE `Username` = @username OR `Email` = @email", con)
+
+            If isEditMode Then
+                Dim loginCheck As New MySqlCommand("SELECT is_logged_in FROM user_staff_tbl WHERE ID = @id", con)
+                loginCheck.Parameters.AddWithValue("@id", editUserID)
+
+                Dim loginStatusObj = loginCheck.ExecuteScalar()
+
+                If loginStatusObj IsNot Nothing AndAlso loginStatusObj IsNot DBNull.Value AndAlso Convert.ToInt32(loginStatusObj) = 1 AndAlso editUserID.ToString() <> CurrentUserID.ToString() Then
+                    MsgBox("This account is currently logged in on another device. You cannot edit this user while they are active.", vbExclamation, "Edit Not Allowed")
+                    Exit Sub
+                End If
+            End If
+
+
+            Dim Coms As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl` WHERE (`Username` = @username OR `Email` = @email) AND `ID` <> @id", con)
             Coms.Parameters.AddWithValue("@username", user)
             Coms.Parameters.AddWithValue("@email", email)
+            Coms.Parameters.AddWithValue("@id", editUserID)
             Dim count As Integer = Convert.ToInt32(Coms.ExecuteScalar())
 
             If count > 0 Then
@@ -335,6 +577,8 @@ Public Class Users
             End If
 
 
+            Dim needLimitCheck As Boolean = (Not isEditMode) OrElse (role <> oldRole AndAlso editUserID.ToString() <> CurrentUserID.ToString())
+
             Dim maxLimit As Integer = 0
             If role = "Assistant Librarian" Then
                 maxLimit = 2
@@ -342,44 +586,107 @@ Public Class Users
                 maxLimit = 3
             End If
 
-            If maxLimit > 0 Then
+            If needLimitCheck AndAlso maxLimit > 0 Then
                 Dim limitCheck As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl` WHERE `Role` = @role", con)
                 limitCheck.Parameters.AddWithValue("@role", role)
                 Dim currentCount As Integer = Convert.ToInt32(limitCheck.ExecuteScalar())
 
                 If currentCount >= maxLimit Then
-                    MsgBox($"Cannot add new {role}. The maximum limit of {maxLimit} {role}s has been reached.", vbExclamation, "Role Limit Reached")
+                    If isEditMode Then
+                        MsgBox($"Cannot change role to {role}. The maximum limit of {maxLimit} {role}s has been reached.", vbExclamation, "Role Limit Reached")
+                    Else
+                        MsgBox($"Cannot add new {role}. The maximum limit of {maxLimit} {role}s has been reached.", vbExclamation, "Role Limit Reached")
+                    End If
                     Exit Sub
                 End If
             End If
 
-            Dim com As New MySqlCommand("INSERT INTO `user_staff_tbl`(`FirstName`, `LastName`, `MiddleInitial`, `Username`, `Password`, `Email`, `ContactNumber`, `Address`, `Gender`, `Role`) VALUES (@firstName, @lastName, @middleName, @username, @password, @email, @contact, @address, @gender, @role); SELECT LAST_INSERT_ID();", con)
-            com.Parameters.AddWithValue("@firstName", firstName)
-            com.Parameters.AddWithValue("@lastName", lastName)
-            com.Parameters.AddWithValue("@middleName", middleName)
-            com.Parameters.AddWithValue("@username", user)
-            com.Parameters.AddWithValue("@password", pass)
-            com.Parameters.AddWithValue("@email", email)
-            com.Parameters.AddWithValue("@contact", contact)
-            com.Parameters.AddWithValue("@address", address)
-            com.Parameters.AddWithValue("@gender", gender)
-            com.Parameters.AddWithValue("@role", role)
-            newID = Convert.ToInt32(com.ExecuteScalar())
+            If isEditMode Then
 
-            GlobalVarsModule.LogAudit(
-         actionType:="ADD",
-         formName:="USER STAFF FORM",
-         description:=$"Added new staff: {lastName}, {firstName} ({role})",
-         recordID:=newID.ToString()
-     )
 
-            For Each form In Application.OpenForms
-                If TypeOf form Is AuditTrail Then
-                    DirectCast(form, AuditTrail).refreshaudit()
+                Dim updateCom As New MySqlCommand("UPDATE `user_staff_tbl` SET `FirstName` = @firstName, `LastName` = @lastName, `MiddleInitial` = @middleName, `Username` = @username, `Password` = @password, `Email` = @email, `ContactNumber` = @contact, `Address` = @address, `Gender` = @gender, `Role` = @role WHERE `ID` = @id", con)
+                updateCom.Parameters.AddWithValue("@firstName", firstName)
+                updateCom.Parameters.AddWithValue("@lastName", lastName)
+                updateCom.Parameters.AddWithValue("@middleName", middleName)
+                updateCom.Parameters.AddWithValue("@username", user)
+                updateCom.Parameters.AddWithValue("@password", pass)
+                updateCom.Parameters.AddWithValue("@email", email)
+                updateCom.Parameters.AddWithValue("@contact", contact)
+                updateCom.Parameters.AddWithValue("@address", address)
+                updateCom.Parameters.AddWithValue("@gender", gender)
+                updateCom.Parameters.AddWithValue("@role", role)
+                updateCom.Parameters.AddWithValue("@id", editUserID)
+                updateCom.ExecuteNonQuery()
+
+                Dim newValueString As String = $"{firstName}|{lastName}|{middleName}|{user}|{pass}|{email}|{contact}|{address}|{gender}|{role}"
+
+                LogAudit(
+                    actionType:="UPDATE",
+                    formName:="USER STAFF FORM",
+                    description:=$"Updated staff ID {editUserID}: {lastName}, {firstName} ({role})",
+                    recordID:=editUserID.ToString(),
+                    oldValue:=oldValueString,
+                    newValue:=newValueString
+                )
+
+                For Each form In Application.OpenForms
+                    If TypeOf form Is AuditTrail Then
+                        DirectCast(form, AuditTrail).refreshaudit()
+                    End If
+                Next
+
+                If GlobalEmail.Equals(email, StringComparison.OrdinalIgnoreCase) Then
+
+                    GlobalFullname = $"{firstName} {lastName}".Trim()
+
+                    For Each form As Form In Application.OpenForms
+                        If TypeOf form Is MainForm Then
+
+                            Dim mainForm = DirectCast(form, MainForm)
+                            mainForm.lblgmail.Text = GlobalFullname
+                        End If
+                    Next
                 End If
-            Next
 
-            MsgBox("User added successfully!", vbInformation)
+                If MainForm.lblgmail.Text = oldEmail Then
+                    MainForm.lblgmail.Text = email
+                End If
+
+                MsgBox("User updated successfully!", vbInformation)
+
+            Else
+
+
+                Dim com As New MySqlCommand("INSERT INTO `user_staff_tbl`(`FirstName`, `LastName`, `MiddleInitial`, `Username`, `Password`, `Email`, `ContactNumber`, `Address`, `Gender`, `Role`) VALUES (@firstName, @lastName, @middleName, @username, @password, @email, @contact, @address, @gender, @role); SELECT LAST_INSERT_ID();", con)
+                com.Parameters.AddWithValue("@firstName", firstName)
+                com.Parameters.AddWithValue("@lastName", lastName)
+                com.Parameters.AddWithValue("@middleName", middleName)
+                com.Parameters.AddWithValue("@username", user)
+                com.Parameters.AddWithValue("@password", pass)
+                com.Parameters.AddWithValue("@email", email)
+                com.Parameters.AddWithValue("@contact", contact)
+                com.Parameters.AddWithValue("@address", address)
+                com.Parameters.AddWithValue("@gender", gender)
+                com.Parameters.AddWithValue("@role", role)
+                newID = Convert.ToInt32(com.ExecuteScalar())
+
+                GlobalVarsModule.LogAudit(
+                    actionType:="ADD",
+                    formName:="USER STAFF FORM",
+                    description:=$"Added new staff: {lastName}, {firstName} ({role})",
+                    recordID:=newID.ToString()
+                )
+
+                For Each form In Application.OpenForms
+                    If TypeOf form Is AuditTrail Then
+                        DirectCast(form, AuditTrail).refreshaudit()
+                    End If
+                Next
+
+                MsgBox("User added successfully!", vbInformation)
+
+            End If
+
             LoadStaffData()
             clearfields()
 
@@ -393,339 +700,6 @@ Public Class Users
     End Sub
 
 
-    Private Sub btnedit_Click(sender As Object, e As EventArgs) Handles btnedit.Click
-
-        If DataGridView1.CurrentRow Is Nothing Then
-            MsgBox("Please select a row before to edit.", vbExclamation)
-            Exit Sub
-        End If
-
-        Dim selectedRow = DataGridView1.CurrentRow
-        Dim ID As Integer = CInt(selectedRow.Cells("ID").Value)
-
-        Dim oldFirstName As String = selectedRow.Cells("FirstName").Value.ToString.Trim()
-        Dim oldLastName As String = selectedRow.Cells("LastName").Value.ToString.Trim()
-        Dim oldMiddleName As String = selectedRow.Cells("MiddleInitial").Value.ToString.Trim()
-        Dim oldUsername As String = selectedRow.Cells("Username").Value.ToString.Trim()
-        Dim oldPassword As String = selectedRow.Cells("Password").Value.ToString.Trim()
-        Dim oldEmail As String = selectedRow.Cells("Email").Value.ToString.Trim()
-        Dim oldContact As String = selectedRow.Cells("ContactNumber").Value.ToString.Trim()
-        Dim oldAddress As String = selectedRow.Cells("Address").Value.ToString.Trim()
-        Dim oldGender As String = selectedRow.Cells("Gender").Value.ToString.Trim()
-        Dim oldRole As String = selectedRow.Cells("Role").Value.ToString.Trim()
-
-        Dim firstName As String = txtfname.Text.Trim()
-        Dim lastName As String = txtlname.Text.Trim()
-        Dim user As String = txtusername.Text.Trim()
-        Dim pass As String = txtpassword.Text.Trim()
-        Dim email As String = txtemail.Text.Trim()
-        Dim contact As String = txtcontactnumber.Text.Trim()
-        Dim address As String = txtaddress.Text.Trim()
-
-        Dim editedEmail As String = txtemail.Text.Trim()
-        Dim editedFirstName As String = txtfname.Text.Trim()
-        Dim editedLastName As String = txtlname.Text.Trim()
-
-        Dim gender As String = ""
-
-        If String.IsNullOrWhiteSpace(firstName) OrElse String.IsNullOrWhiteSpace(lastName) OrElse String.IsNullOrWhiteSpace(user) OrElse String.IsNullOrWhiteSpace(pass) OrElse String.IsNullOrWhiteSpace(email) OrElse String.IsNullOrWhiteSpace(address) Then
-            MsgBox("Please fill in all the required fields.", vbExclamation, "Missing Information")
-            Exit Sub
-        End If
-
-        If Not IsPasswordValid() Then
-            Return
-        End If
-
-        If firstName.Length < 2 Then
-            MsgBox("First Name must be 2 characters or more.", vbExclamation, "Input Error")
-            Exit Sub
-        End If
-
-        If lastName.Length < 2 Then
-            MsgBox("Last Name must be 2 characters or more.", vbExclamation, "Input Error")
-            Exit Sub
-        End If
-
-        If user.Length < 5 Then
-            MsgBox("Username must be 2 characters or more.", vbExclamation, "Input Error")
-            Exit Sub
-        End If
-
-        If contact.Length < 11 OrElse (contact.StartsWith("09") AndAlso contact.Length = 2) Then
-            MsgBox("Contact Number must be a valid length (e.g., 11 digits).", vbExclamation, "Invalid Contact Number")
-            Exit Sub
-        End If
-
-        Dim emailRegex As New System.Text.RegularExpressions.Regex("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-        If Not emailRegex.IsMatch(email) Then
-            MsgBox("Invalid email format. Please enter a valid email address (e.g., example@gmail.com).", vbExclamation, "Invalid Email")
-            Exit Sub
-        End If
-
-        If Not oldEmail.Equals(email, StringComparison.OrdinalIgnoreCase) Then
-            Dim generatedOTP As String = GenerateOTP()
-            If SendVerificationEmail(email, generatedOTP) Then
-                Dim userOTP As String = InputBox("A verification code has been sent to " & email & ". Please enter the 6-digit code below:", "Email Verification")
-                If String.IsNullOrWhiteSpace(userOTP) Then
-                    MessageBox.Show("Verification cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    Return
-                End If
-                If userOTP <> generatedOTP Then
-                    MessageBox.Show("Invalid verification code. Update cancelled.", "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                    Return
-                End If
-            Else
-                Return
-            End If
-        End If
-
-        If rbmale.Checked Then
-            gender = "Male"
-        ElseIf rbfemale.Checked Then
-            gender = "Female"
-        Else
-            MsgBox("Please select a gender.", vbExclamation, "Missing Information")
-            Exit Sub
-        End If
-
-        Dim role As String = ""
-        If rbassistant.Checked Then
-            role = "Assistant Librarian"
-        ElseIf rbstaff.Checked Then
-            role = "Staff"
-        Else
-            MsgBox("Please select a role.", vbExclamation, "Missing Information")
-            Exit Sub
-        End If
-
-        Dim middleName As String
-        If CheckBox2.Checked Then
-            middleName = "N/A"
-        Else
-            middleName = txtmname.Text.Trim()
-        End If
-
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-
-        Try
-            con.Open()
-
-            Dim loginCheck As New MySqlCommand("SELECT is_logged_in FROM user_staff_tbl WHERE ID = @id", con)
-            loginCheck.Parameters.AddWithValue("@id", ID)
-
-            Dim loginStatusObj = loginCheck.ExecuteScalar()
-
-            If loginStatusObj IsNot Nothing AndAlso loginStatusObj IsNot DBNull.Value AndAlso Convert.ToInt32(loginStatusObj) = 1 AndAlso ID.ToString() <> GlobalVarsModule.CurrentUserID Then
-                MsgBox("This account is currently logged in on another device. You cannot edit this user while they are active.", vbExclamation, "Edit Not Allowed")
-                Exit Sub
-            End If
-
-            Dim Com As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl` WHERE (`Username` = @username OR `Email` = @email) AND `ID` <> @id", con)
-            Com.Parameters.AddWithValue("@username", user)
-            Com.Parameters.AddWithValue("@email", email)
-            Com.Parameters.AddWithValue("@id", ID)
-            Dim count As Integer = Convert.ToInt32(Com.ExecuteScalar())
-
-            If count > 0 Then
-                MsgBox("The username or email already exists in user staff. Please use a different one.", vbExclamation, "Duplication Not Allowed")
-                Exit Sub
-            End If
-
-            Dim checkSuper As New MySqlCommand("SELECT COUNT(*) FROM superadmin_tbl WHERE Username = @username OR Email = @email", con)
-            checkSuper.Parameters.AddWithValue("@username", user)
-            checkSuper.Parameters.AddWithValue("@email", email)
-            Dim superCount As Integer = Convert.ToInt32(checkSuper.ExecuteScalar())
-            If superCount > 0 Then
-                MsgBox("The username or email already exists. Please use a different one.", vbExclamation, "Duplication Not Allowed")
-                Exit Sub
-            End If
-
-            Dim checkBorrower As New MySqlCommand("SELECT COUNT(*) FROM borroweredit_tbl WHERE Username = @username OR Email = @email", con)
-            checkBorrower.Parameters.AddWithValue("@username", user)
-            checkBorrower.Parameters.AddWithValue("@email", email)
-            Dim borrowerCount As Integer = Convert.ToInt32(checkBorrower.ExecuteScalar())
-            If borrowerCount > 0 Then
-                MsgBox("The username or email already exists. Please use a different one.", vbExclamation, "Duplication Not Allowed")
-                Exit Sub
-            End If
-
-            If role <> oldRole AndAlso ID <> GlobalVarsModule.CurrentUserID Then
-                Dim maxLimit As Integer = 0
-                If role = "Assistant Librarian" Then
-                    maxLimit = 2
-                ElseIf role = "Staff" Then
-                    maxLimit = 3
-                End If
-
-                If maxLimit > 0 Then
-                    Dim conLimit As New MySqlConnection(GlobalVarsModule.connectionString)
-                    conLimit.Open()
-                    Dim limitCheck As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl` WHERE `Role` = @role", conLimit)
-                    limitCheck.Parameters.AddWithValue("@role", role)
-                    Dim currentCount As Integer = Convert.ToInt32(limitCheck.ExecuteScalar())
-                    conLimit.Close()
-
-                    If currentCount >= maxLimit Then
-                        MsgBox($"Cannot change role to {role}. The maximum limit of {maxLimit} {role}s has been reached.", vbExclamation, "Role Limit Reached")
-                        Exit Sub
-                    End If
-                End If
-            End If
-
-            Dim Coms As New MySqlCommand("UPDATE `user_staff_tbl` SET `FirstName` = @firstName, `LastName` = @lastName, `MiddleInitial` = @middleName, `Username` = @username, `Password` = @password, `Email` = @email, `ContactNumber` = @contact, `Address` = @address, `Gender` = @gender, `Role` = @role WHERE `ID` = @id", con)
-            Coms.Parameters.AddWithValue("@firstName", firstName)
-            Coms.Parameters.AddWithValue("@lastName", lastName)
-            Coms.Parameters.AddWithValue("@middleName", middleName)
-            Coms.Parameters.AddWithValue("@username", user)
-            Coms.Parameters.AddWithValue("@password", pass)
-            Coms.Parameters.AddWithValue("@email", email)
-            Coms.Parameters.AddWithValue("@contact", contact)
-            Coms.Parameters.AddWithValue("@address", address)
-            Coms.Parameters.AddWithValue("@gender", gender)
-            Coms.Parameters.AddWithValue("@role", role)
-            Coms.Parameters.AddWithValue("@id", ID)
-            Coms.ExecuteNonQuery()
-
-            Dim oldValueString As String = $"{oldFirstName}|{oldLastName}|{oldMiddleName}|{oldUsername}|{oldPassword}|{oldEmail}|{oldContact}|{oldAddress}|{oldGender}|{oldRole}"
-            Dim newValueString As String = $"{firstName}|{lastName}|{middleName}|{user}|{pass}|{email}|{contact}|{address}|{gender}|{role}"
-
-            GlobalVarsModule.LogAudit(
-        actionType:="UPDATE",
-        formName:="USER STAFF FORM",
-        description:=$"Updated staff ID {ID}: {lastName}, {firstName} ({role})",
-        recordID:=ID.ToString(),
-        oldValue:=oldValueString,
-        newValue:=newValueString
-        )
-
-            For Each form In Application.OpenForms
-                If TypeOf form Is AuditTrail Then
-                    DirectCast(form, AuditTrail).refreshaudit()
-                End If
-            Next
-
-            If GlobalVarsModule.GlobalEmail.Equals(editedEmail, StringComparison.OrdinalIgnoreCase) Then
-
-                GlobalVarsModule.GlobalFullname = $"{editedFirstName} {editedLastName}".Trim()
-
-                For Each form As Form In Application.OpenForms
-                    If TypeOf form Is MainForm Then
-
-                        Dim mainForm As MainForm = DirectCast(form, MainForm)
-                        mainForm.lblgmail.Text = GlobalVarsModule.GlobalFullname
-                    End If
-                Next
-            End If
-
-            If MainForm.lblgmail.Text = selectedRow.Cells("Email").Value.ToString Then
-                MainForm.lblgmail.Text = txtemail.Text.Trim
-            End If
-
-            MsgBox("User updated successfully!", vbInformation)
-
-            LoadStaffData()
-            clearfields()
-
-            GlobalVarsModule.ResumeAutoRefresh(DataGridView1)
-
-        Catch ex As Exception
-            MsgBox("Error updating staff member: " & ex.Message, vbCritical)
-        Finally
-            If con.State = ConnectionState.Open Then
-                con.Close()
-            End If
-        End Try
-    End Sub
-
-
-    Private Sub btndelete_Click(sender As Object, e As EventArgs) Handles btndelete.Click
-
-        If DataGridView1.SelectedRows.Count > 0 Then
-
-            Dim selectedRow As DataGridViewRow = DataGridView1.SelectedRows(0)
-            Dim ID As Integer = CInt(selectedRow.Cells("ID").Value)
-            Dim role As String = selectedRow.Cells("Role").Value.ToString()
-            Dim staffName As String = $"{selectedRow.Cells("LastName").Value}, {selectedRow.Cells("FirstName").Value} ({role})"
-
-
-            Dim conCheck As New MySqlConnection(GlobalVarsModule.connectionString)
-            Dim isLoggedIn As Boolean = False
-
-            Try
-                conCheck.Open()
-                Dim checkCmd As New MySqlCommand("SELECT is_logged_in FROM user_staff_tbl WHERE ID = @id", conCheck)
-                checkCmd.Parameters.AddWithValue("@id", ID)
-
-                Dim result As Object = checkCmd.ExecuteScalar()
-                If result IsNot Nothing AndAlso result IsNot DBNull.Value AndAlso Convert.ToInt32(result) = 1 Then
-                    isLoggedIn = True
-                End If
-
-            Catch ex As Exception
-                MsgBox("Error checking login status: " & ex.Message, vbCritical)
-                Return
-            Finally
-                conCheck.Close()
-            End Try
-
-
-            If isLoggedIn Then
-                MsgBox($"Cannot delete {staffName}. This account is currently logged in on another device.", vbExclamation, "Delete Blocked")
-                Exit Sub
-            End If
-
-
-            Dim dialogResult As DialogResult = MessageBox.Show("Are you sure you want to delete this staff member?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning)
-
-            If dialogResult = DialogResult.Yes Then
-
-                Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-
-                Try
-                    con.Open()
-                    Dim delete As New MySqlCommand("DELETE FROM `user_staff_tbl` WHERE `ID` = @id", con)
-                    delete.Parameters.AddWithValue("@id", ID)
-                    delete.ExecuteNonQuery()
-
-                    GlobalVarsModule.LogAudit(
-                    actionType:="DELETE",
-                    formName:="USER STAFF FORM",
-                    description:=$"Deleted staff member: {staffName}",
-                    recordID:=ID.ToString()
-                )
-
-                    For Each form In Application.OpenForms
-                        If TypeOf form Is AuditTrail Then
-                            DirectCast(form, AuditTrail).refreshaudit()
-                        End If
-                    Next
-
-                    MsgBox("User deleted successfully.", vbInformation)
-                    LoadStaffData()
-                    clearfields()
-                    GlobalVarsModule.ResumeAutoRefresh(DataGridView1)
-
-                    Dim count As New MySqlCommand("SELECT COUNT(*) FROM `user_staff_tbl`", con)
-                    Dim rowCount As Long = CLng(count.ExecuteScalar())
-
-                    If rowCount = 0 Then
-                        Dim reset As New MySqlCommand("ALTER TABLE `user_staff_tbl` AUTO_INCREMENT = 1", con)
-                        reset.ExecuteNonQuery()
-                    End If
-
-                Catch ex As Exception
-                    MsgBox(ex.Message, vbCritical)
-                Finally
-                    If con.State = ConnectionState.Open Then
-                        con.Close()
-                    End If
-                End Try
-            End If
-        End If
-    End Sub
-
-
     Private Sub DataGridView1_CellClick(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellClick
 
         If e.RowIndex >= 0 Then
@@ -733,39 +707,7 @@ Public Class Users
 
             GlobalVarsModule.PauseAutoRefresh(DataGridView1)
 
-            txtfname.Text = If(IsDBNull(row.Cells("FirstName").Value), String.Empty, row.Cells("FirstName").Value.ToString())
-            txtlname.Text = If(IsDBNull(row.Cells("LastName").Value), String.Empty, row.Cells("LastName").Value.ToString())
-            txtusername.Text = If(IsDBNull(row.Cells("Username").Value), String.Empty, row.Cells("Username").Value.ToString())
-            txtemail.Text = If(IsDBNull(row.Cells("Email").Value), String.Empty, row.Cells("Email").Value.ToString())
-            txtcontactnumber.Text = If(IsDBNull(row.Cells("ContactNumber").Value), String.Empty, row.Cells("ContactNumber").Value.ToString())
-            txtpassword.Text = If(IsDBNull(row.Cells("Password").Value), String.Empty, row.Cells("Password").Value.ToString())
-
-            txtaddress.Text = If(IsDBNull(row.Cells("Address").Value), String.Empty, row.Cells("Address").Value.ToString())
-
-            Dim gender As String = If(IsDBNull(row.Cells("Gender").Value), String.Empty, row.Cells("Gender").Value.ToString())
-            rbmale.Checked = (gender = "Male")
-            rbfemale.Checked = (gender = "Female")
-
-
-            Dim role As String = If(IsDBNull(row.Cells("Role").Value), String.Empty, row.Cells("Role").Value.ToString())
-
-            rbassistant.Checked = (role = "Assistant Librarian")
-            rbstaff.Checked = (role = "Staff")
-
-            Dim middleName As String = If(IsDBNull(row.Cells("MiddleInitial").Value), String.Empty, row.Cells("MiddleInitial").Value.ToString())
-
-            If middleName = "N/A" Then
-                CheckBox2.Checked = True
-                txtmname.Text = ""
-                txtmname.Enabled = False
-            Else
-                CheckBox2.Checked = False
-                txtmname.Text = middleName
-                txtmname.Enabled = True
-            End If
-
-            txtemail_TextChanged(txtemail, EventArgs.Empty)
-            txtpass(txtpassword, EventArgs.Empty)
+            FillFieldsFromRow(row)
 
         End If
     End Sub
@@ -793,6 +735,13 @@ Public Class Users
     Public Sub clearfields()
 
         GlobalVarsModule.ResumeAutoRefresh(DataGridView1)
+
+
+        isEditMode = False
+        editUserID = 0
+        oldEmail = ""
+        oldRole = ""
+        oldValueString = ""
 
         txtfname.Text = ""
         txtlname.Text = ""
@@ -1168,22 +1117,6 @@ Public Class Users
     End Sub
 
     Private Sub btnadd_MouseLeave(sender As Object, e As EventArgs) Handles btnadd.MouseLeave
-        Cursor = Cursors.Default
-    End Sub
-
-    Private Sub btnedit_MouseHover(sender As Object, e As EventArgs) Handles btnedit.MouseHover
-        Cursor = Cursors.Hand
-    End Sub
-
-    Private Sub btnedit_MouseLeave(sender As Object, e As EventArgs) Handles btnedit.MouseLeave
-        Cursor = Cursors.Default
-    End Sub
-
-    Private Sub btndelete_MouseHover(sender As Object, e As EventArgs) Handles btndelete.MouseHover
-        Cursor = Cursors.Hand
-    End Sub
-
-    Private Sub btndelete_MouseLeave(sender As Object, e As EventArgs) Handles btndelete.MouseLeave
         Cursor = Cursors.Default
     End Sub
 

@@ -82,6 +82,7 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>dsBorrowing.xsd</DependentUpon>
     </Compile>
+    <Compile Update="Settingsss\PenaltyTeacher.vb" />
   </ItemGroup>
 
   <ItemGroup>

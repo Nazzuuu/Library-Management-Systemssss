@@ -86,9 +86,14 @@ Public Class PenaltyStudents
             DataGridView1.Columns("ID").Visible = False
         End If
 
+        DataGridView1.ClearSelection()
+        DataGridView1.CurrentCell = Nothing
+
         DataGridView1.EnableHeadersVisualStyles = False
         DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(207, 58, 109)
         DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
+
+
     End Sub
 
     Private Sub cbsort_SelectedIndexChanged(sender As Object, e As EventArgs)

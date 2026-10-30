@@ -195,7 +195,7 @@ Public Class login
                         End If
                     Next
 
-                    ' Trigger processing of pending penalty SMS on successful staff/librarian login
+
                     Try
                         System.Threading.Tasks.Task.Run(Sub()
                                                             'Try
@@ -387,7 +387,7 @@ TryBorrower:
                         End If
 
                         activeMain_borrower.Panel_dash.Controls.Clear()
-                        Dim borrowingForm_borrower As New Borrowing()
+                        Dim borrowingForm_borrower As New BorrowBook()
                         borrowingForm_borrower.TopLevel = False
                         borrowingForm_borrower.BringToFront()
                         activeMain_borrower.Panel_dash.Controls.Add(borrowingForm_borrower)
@@ -399,19 +399,18 @@ TryBorrower:
                         Catch
                         End Try
 
-                        If borrowerType = "Student" Or borrowerType = "student" Then
-                            borrowingForm_borrower.lblnotesu.Text = "Input your LRN."
-                        ElseIf borrowerType = "Teacher" Or borrowerType = "teacher" Then
-                            borrowingForm_borrower.lblnotesu.Text = "Input your Employee No."
-                        Else
-                            borrowingForm_borrower.lblnotesu.Text = ""
-                        End If
+                        'If borrowerType = "Student" Or borrowerType = "student" Then
+                        '    borrowingForm_borrower.lblnotesu.Text = "Input your LRN."
+                        'ElseIf borrowerType = "Teacher" Or borrowerType = "teacher" Then
+                        '    borrowingForm_borrower.lblnotesu.Text = "Input your Employee No."
+                        'Else
+                        '    borrowingForm_borrower.lblnotesu.Text = ""
+                        'End If
 
                         activeMain_borrower.lblform.Text = "BORROWING FORM"
                         activeMain_borrower.Show()
                         Me.Hide()
 
-                        ' Also attempt to send any pending penalty SMS when a borrower logs in
                         Try
                             System.Threading.Tasks.Task.Run(Sub()
                                                                 'Try

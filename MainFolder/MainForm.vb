@@ -8,6 +8,49 @@ Public Class MainForm
     Private lastCheckedDate As Date = Date.Today
     Private allowRealClose As Boolean = False
 
+
+    Private ackOverdue As Integer = 0
+    Private ackDamaged As Integer = 0
+    Private ackLost As Integer = 0
+    Private ackDueSoon As Integer = 0
+    Private ackPending As Integer = 0
+    Private ackPenalty As Integer = 0
+    Private ackLowStock As Integer = 0
+    Private ackStaffOnline As Integer = 0
+
+
+    Private uOverdue As Integer = 0
+    Private uDamaged As Integer = 0
+    Private uLost As Integer = 0
+    Private uDueSoon As Integer = 0
+    Private uPending As Integer = 0
+    Private uPenalty As Integer = 0
+    Private uLowStock As Integer = 0
+    Private uStaffOnline As Integer = 0
+
+
+    Private notifOverdue As Integer = 0
+    Private notifDamaged As Integer = 0
+    Private notifLost As Integer = 0
+    Private notifDueSoon As Integer = 0
+    Private notifInbox As Integer = 0
+    Private notifPending As Integer = 0
+    Private notifPenalty As Integer = 0
+    Private notifLowStock As Integer = 0
+    Private notifStaffOnline As Integer = 0
+    Private lastNotifRefresh As DateTime = DateTime.MinValue
+
+
+    Private inboxIsReadEnsured As Boolean = False
+
+
+    Private Const SQL_DUE_SOON As String = "SELECT COUNT(*) FROM borrowinghistory_tbl WHERE Status = 'Borrowed' AND DueDate BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 1 DAY)"
+    Private Const SQL_INBOX_UNREAD As String = "SELECT COUNT(*) FROM inbox_tbl WHERE IsRead = 0"
+    Private Const SQL_PENDING_BORROWER As String = "SELECT COUNT(*) FROM borrower_tbl WHERE Status = 'Pending'"
+    Private Const SQL_UNPAID_PENALTY As String = "SELECT COUNT(DISTINCT TRIM(TransactionReceipt)) FROM pur_tbl WHERE UPPER(TRIM(Status)) = 'NOT PAID'"
+    Private Const SQL_LOW_STOCK As String = "SELECT COUNT(*) FROM acquisition_tbl WHERE Quantity <= 1"
+    Private Const SQL_STAFF_ONLINE As String = "SELECT COUNT(*) FROM user_staff_tbl WHERE is_logged_in = 1 AND Username <> @u"
+
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         If GlobalVarsModule.IsInDesignMode(Me) Then Return
@@ -29,6 +72,9 @@ Public Class MainForm
         lbltotalbookscount()
         btnexit.Visible = False
 
+        InitNotificationBadge()
+        RefreshNotifications()
+
         loadsu()
 
         GlobalVarsModule.StartAutoRefresh()
@@ -46,7 +92,8 @@ Public Class MainForm
                                                        Try
 
                                                            loadsu()
-                                                           SendOverdueBorrowerNotifications()
+                                                           ' Background na ito para hindi mag-freeze ang UI habang nagse-send ng email
+                                                           System.Threading.Tasks.Task.Run(Sub() SendOverdueBorrowerNotifications())
                                                        Catch
                                                        End Try
                                                    End Sub
@@ -61,7 +108,7 @@ Public Class MainForm
     Private Sub tmrDateChecker_Tick(sender As Object, e As EventArgs) Handles tmrDateChecker.Tick
 
         'Task.Run(Sub() SendOverdueBorrowerNotifications())
-        SendOverdueBorrowerNotifications()
+        System.Threading.Tasks.Task.Run(Sub() SendOverdueBorrowerNotifications())
 
     End Sub
 
@@ -71,6 +118,12 @@ Public Class MainForm
         sizelocation()
 
     End Sub
+
+
+    Private Function UnseenCount(ByVal current As Integer, ByRef ack As Integer) As Integer
+        If current < ack Then ack = current
+        Return current - ack
+    End Function
 
     Private Sub MainForm_FormClosing(sender As Object, e As FormClosingEventArgs) Handles Me.FormClosing
         Try
@@ -90,6 +143,7 @@ Public Class MainForm
                 main.lblreturncount()
                 main.lblresercopies()
                 main.lbltotalbookscount()
+                main.RefreshNotifications()
             Catch ex As Exception
                 MessageBox.Show("Error updating MainForm data: " & ex.Message, "Load Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
@@ -178,6 +232,10 @@ Public Class MainForm
         If btnexit IsNot Nothing Then
             btnexit.Visible = True
         End If
+
+
+        btnnotif.Visible = False
+        lblnotifcount.Visible = False
 
     End Sub
 
@@ -315,7 +373,7 @@ Public Class MainForm
     Private Sub MaintenanceToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles MaintenanceToolStripMenuItem.Click
 
         loadsu()
-        SendOverdueBorrowerNotifications()
+        System.Threading.Tasks.Task.Run(Sub() SendOverdueBorrowerNotifications())
 
 
         MaintenanceToolStripMenuItem.ForeColor = Color.DarkGray
@@ -403,7 +461,7 @@ Public Class MainForm
     Private Sub ActiveToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles Audit_Trail.Click
 
         loadsu()
-        SendOverdueBorrowerNotifications()
+        System.Threading.Tasks.Task.Run(Sub() SendOverdueBorrowerNotifications())
 
         SettingsStripMenuItem.ForeColor = Color.White
 
@@ -460,7 +518,7 @@ Public Class MainForm
     Private Sub ToolStripMenuItem1_Click(sender As Object, e As EventArgs) Handles ProcessStripMenuItem.Click
 
         loadsu()
-        SendOverdueBorrowerNotifications()
+        System.Threading.Tasks.Task.Run(Sub() SendOverdueBorrowerNotifications())
 
 
         ProcessStripMenuItem.ShowDropDown()
@@ -1580,6 +1638,10 @@ Public Class MainForm
 
     Private Sub InboxToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles InboxToolStripMenuItem.Click
         Inbox.ShowDialog()
+
+
+        MarkAllInboxRead()
+        RefreshNotifications(True)
     End Sub
 
     'Private Sub LibraryCardssToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles LibraryCardssToolStripMenuItem.Click
@@ -1614,4 +1676,328 @@ Public Class MainForm
     '    Catch
     '    End Try
     'End Sub
+
+
+
+    Private Sub InitNotificationBadge()
+        Try
+            Dim gp As New System.Drawing.Drawing2D.GraphicsPath()
+            gp.AddEllipse(0, 0, lblnotifcount.Width, lblnotifcount.Height)
+            lblnotifcount.Region = New Region(gp)
+            lblnotifcount.BringToFront()
+        Catch
+        End Try
+    End Sub
+
+
+    Private Sub EnsureInboxIsReadColumn(con As MySqlConnection)
+        If inboxIsReadEnsured Then Return
+
+        Try
+            Dim exists As Integer = 0
+
+            Using chk As New MySqlCommand("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'inbox_tbl' AND COLUMN_NAME = 'IsRead'", con)
+                exists = Convert.ToInt32(chk.ExecuteScalar())
+            End Using
+
+            If exists = 0 Then
+
+                Using alt As New MySqlCommand("ALTER TABLE `inbox_tbl` ADD COLUMN `IsRead` TINYINT(1) NOT NULL DEFAULT 0", con)
+                    alt.ExecuteNonQuery()
+                End Using
+            End If
+
+            inboxIsReadEnsured = True
+        Catch ex As Exception
+            Debug.WriteLine("EnsureInboxIsReadColumn failed: " & ex.Message)
+        End Try
+    End Sub
+
+    Public Sub MarkAllInboxRead()
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                EnsureInboxIsReadColumn(con)
+
+                Using cmd As New MySqlCommand("UPDATE inbox_tbl SET IsRead = 1 WHERE IsRead = 0", con)
+                    cmd.ExecuteNonQuery()
+                End Using
+            End Using
+        Catch ex As Exception
+            Debug.WriteLine("MarkAllInboxRead failed: " & ex.Message)
+        End Try
+    End Sub
+
+    Public Sub MarkInboxMessageRead(ByVal messageId As Integer)
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                EnsureInboxIsReadColumn(con)
+
+                Using cmd As New MySqlCommand("UPDATE inbox_tbl SET IsRead = 1 WHERE ID = @id", con)
+                    cmd.Parameters.AddWithValue("@id", messageId)
+                    cmd.ExecuteNonQuery()
+                End Using
+            End Using
+        Catch ex As Exception
+            Debug.WriteLine("MarkInboxMessageRead failed: " & ex.Message)
+        End Try
+
+        RefreshNotifications(True)
+    End Sub
+
+
+    Private Function SafeScalar(con As MySqlConnection, sql As String, Optional paramName As String = "", Optional paramValue As String = "") As Integer
+        Try
+            Using cmd As New MySqlCommand(sql, con)
+                If paramName <> "" Then
+                    cmd.Parameters.AddWithValue(paramName, paramValue)
+                End If
+
+                Dim r As Object = cmd.ExecuteScalar()
+
+                If r Is Nothing OrElse r Is DBNull.Value Then
+                    Return 0
+                End If
+
+                Return Convert.ToInt32(r)
+            End Using
+        Catch ex As Exception
+            Debug.WriteLine("Notification query failed: " & ex.Message & " | " & sql)
+            Return 0
+        End Try
+    End Function
+
+
+    Public Sub RefreshNotifications(Optional force As Boolean = False)
+
+        Try
+            If GlobalVarsModule.CurrentUserRole = "Borrower" Then
+                btnnotif.Visible = False
+                lblnotifcount.Visible = False
+                Return
+            End If
+
+            If Not force AndAlso (DateTime.Now - lastNotifRefresh).TotalSeconds < 5 Then
+                Return
+            End If
+            lastNotifRefresh = DateTime.Now
+
+            Dim overdue As Integer = 0
+            Dim damaged As Integer = 0
+            Dim lost As Integer = 0
+
+            Dim currentUser As String = If(GlobalVarsModule.GlobalUsername, "")
+
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+
+                Using cmd As New MySqlCommand("SELECT COALESCE(SUM(BookTotal), 0) FROM returning_tbl WHERE Status = 'Overdue'", con)
+                    overdue = Convert.ToInt32(cmd.ExecuteScalar())
+                End Using
+
+                Using cmd As New MySqlCommand("SELECT COUNT(*) FROM acession_tbl WHERE Status LIKE 'Damaged%'", con)
+                    damaged = Convert.ToInt32(cmd.ExecuteScalar())
+                End Using
+
+                Using cmd As New MySqlCommand("SELECT COUNT(*) FROM acession_tbl WHERE Status LIKE 'Lost%'", con)
+                    lost = Convert.ToInt32(cmd.ExecuteScalar())
+                End Using
+
+                EnsureInboxIsReadColumn(con)
+
+                notifDueSoon = SafeScalar(con, SQL_DUE_SOON)
+                notifInbox = SafeScalar(con, SQL_INBOX_UNREAD)
+                notifPending = SafeScalar(con, SQL_PENDING_BORROWER)
+                notifPenalty = SafeScalar(con, SQL_UNPAID_PENALTY)
+                notifLowStock = SafeScalar(con, SQL_LOW_STOCK)
+                notifStaffOnline = SafeScalar(con, SQL_STAFF_ONLINE, "@u", currentUser)
+            End Using
+
+            notifOverdue = overdue
+            notifDamaged = damaged
+            notifLost = lost
+
+
+            uOverdue = UnseenCount(notifOverdue, ackOverdue)
+            uDamaged = UnseenCount(notifDamaged, ackDamaged)
+            uLost = UnseenCount(notifLost, ackLost)
+            uDueSoon = UnseenCount(notifDueSoon, ackDueSoon)
+            uPending = UnseenCount(notifPending, ackPending)
+            uPenalty = UnseenCount(notifPenalty, ackPenalty)
+            uLowStock = UnseenCount(notifLowStock, ackLowStock)
+            uStaffOnline = UnseenCount(notifStaffOnline, ackStaffOnline)
+
+            Dim total As Integer = uOverdue + uDamaged + uLost +
+                                   uDueSoon + notifInbox + uPending +
+                                   uPenalty + uLowStock + uStaffOnline
+
+            btnnotif.Visible = True
+
+            If total > 0 Then
+                lblnotifcount.Text = If(total > 99, "99+", total.ToString())
+                lblnotifcount.Visible = True
+                lblnotifcount.BringToFront()
+            Else
+                lblnotifcount.Visible = False
+            End If
+
+        Catch
+
+        End Try
+
+    End Sub
+
+
+    Private Sub btnnotif_Click(sender As Object, e As EventArgs) Handles btnnotif.Click
+
+        RefreshNotifications(True)
+
+        Dim cms As New ContextMenuStrip()
+        cms.Font = New Font("Tahoma", 10.0F, FontStyle.Bold)
+        cms.ShowImageMargin = False
+
+        Dim header As ToolStripMenuItem = CType(cms.Items.Add("🔔 Notifications"), ToolStripMenuItem)
+        header.Enabled = False
+        cms.Items.Add(New ToolStripSeparator())
+
+        Dim pink As Color = Color.FromArgb(207, 58, 109)
+        Dim hasAny As Boolean = False
+
+        If uOverdue > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("⏰ " & uOverdue.ToString() & " overdue book(s)")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackOverdue = notifOverdue
+                    RefreshNotifications(True)
+                    btn_overdue.PerformClick()
+                End Sub
+        End If
+
+        If uDueSoon > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("📅 " & uDueSoon.ToString() & " book(s) due today/tomorrow")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackDueSoon = notifDueSoon
+                    RefreshNotifications(True)
+                    BorrowingHistoryToolStripMenuItem.PerformClick()
+                End Sub
+        End If
+
+        If uDamaged > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("🛠️ " & uDamaged.ToString() & " damaged book(s)")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackDamaged = notifDamaged
+                    RefreshNotifications(True)
+                    btn_dmg.PerformClick()
+                End Sub
+        End If
+
+        If uLost > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("❌ " & uLost.ToString() & " lost book(s)")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackLost = notifLost
+                    RefreshNotifications(True)
+                    btn_lost.PerformClick()
+                End Sub
+        End If
+
+        If uPenalty > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("💰 " & uPenalty.ToString() & " unpaid penalty(ies)")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackPenalty = notifPenalty
+                    RefreshNotifications(True)
+                    Try
+                        Dim purForm As PUR = Application.OpenForms.OfType(Of PUR)().FirstOrDefault()
+
+                        If purForm Is Nothing OrElse purForm.IsDisposed Then
+                            purForm = New PUR()
+                        End If
+
+                        purForm.refreshPUR("NOT PAID")
+
+                        If purForm.Visible Then
+                            purForm.BringToFront()
+                        Else
+                            purForm.ShowDialog(Me)
+                        End If
+                    Catch ex As Exception
+                        MessageBox.Show("Error opening PUR view: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    End Try
+                End Sub
+        End If
+
+        If uLowStock > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("📉 " & uLowStock.ToString() & " title(s) low/out of stock")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackLowStock = notifLowStock
+                    RefreshNotifications(True)
+                    AcquisitionToolStripMenuItem.PerformClick()
+                End Sub
+        End If
+
+        If notifInbox > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("📩 " & notifInbox.ToString() & " unread message(s)")
+            it.ForeColor = pink
+            AddHandler it.Click, Sub(s As Object, ev As EventArgs) InboxToolStripMenuItem.PerformClick()
+        End If
+
+        If uPending > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("📝 " & uPending.ToString() & " pending borrower registration(s)")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackPending = notifPending
+                    RefreshNotifications(True)
+                    RegisterToolStripMenuItem.PerformClick()
+                End Sub
+        End If
+
+        If uStaffOnline > 0 Then
+            hasAny = True
+            Dim it As ToolStripItem = cms.Items.Add("🟢 " & uStaffOnline.ToString() & " staff currently logged in")
+            it.ForeColor = pink
+            AddHandler it.Click,
+                Sub(s As Object, ev As EventArgs)
+                    ackStaffOnline = notifStaffOnline
+                    RefreshNotifications(True)
+                    UserMaintenanceToolStripMenuItem.PerformClick()
+                End Sub
+        End If
+
+        If Not hasAny Then
+            Dim none As ToolStripMenuItem = CType(cms.Items.Add("✅ No new notifications"), ToolStripMenuItem)
+            none.Enabled = False
+        End If
+
+        cms.Show(btnnotif, New Point(0, btnnotif.Height))
+
+    End Sub
+
+    Private Sub btnnotif_MouseHover(sender As Object, e As EventArgs) Handles btnnotif.MouseHover
+        Cursor = Cursors.Hand
+    End Sub
+
+    Private Sub btnnotif_MouseLeave(sender As Object, e As EventArgs) Handles btnnotif.MouseLeave
+        Cursor = Cursors.Default
+    End Sub
+
 End Class

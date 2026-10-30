@@ -56,6 +56,8 @@ Partial Class MainForm
         Dim CustomizableEdges31 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges28 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges29 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges34 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges35 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         pnl_maintenance = New Guna.UI2.WinForms.Guna2Elipse(components)
         Panel_maintenance = New Panel()
         MenuStrip1 = New MenuStrip()
@@ -141,6 +143,8 @@ Partial Class MainForm
         lbl_currentuser = New Label()
         Label2 = New Label()
         Panel_welcome = New Panel()
+        lblnotifcount = New Label()
+        btnnotif = New Guna.UI2.WinForms.Guna2Button()
         lblgmail = New Label()
         Label6 = New Label()
         Panel_dash = New Panel()
@@ -553,7 +557,7 @@ Partial Class MainForm
         ' 
         lblform.Anchor = AnchorStyles.Top
         lblform.AutoSize = True
-        lblform.Font = New Font("Tahoma", 12F, FontStyle.Bold Or FontStyle.Underline, GraphicsUnit.Point, CByte(0))
+        lblform.Font = New Font("Tahoma", 12.0F, FontStyle.Bold Or FontStyle.Underline, GraphicsUnit.Point, CByte(0))
         lblform.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         lblform.Location = New Point(763, 21)
         lblform.Name = "lblform"
@@ -583,7 +587,7 @@ Partial Class MainForm
         btnlogoutt.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
         btnlogoutt.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
         btnlogoutt.FillColor = Color.Empty
-        btnlogoutt.Font = New Font("Tahoma", 9F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        btnlogoutt.Font = New Font("Tahoma", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         btnlogoutt.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnlogoutt.Location = New Point(849, 18)
         btnlogoutt.Name = "btnlogoutt"
@@ -604,7 +608,7 @@ Partial Class MainForm
         btnexit.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
         btnexit.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
         btnexit.FillColor = Color.Empty
-        btnexit.Font = New Font("Tahoma", 9F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        btnexit.Font = New Font("Tahoma", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         btnexit.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnexit.Location = New Point(849, 18)
         btnexit.Name = "btnexit"
@@ -643,7 +647,7 @@ Partial Class MainForm
         ' 
         Label1.Anchor = AnchorStyles.Top
         Label1.AutoSize = True
-        Label1.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
+        Label1.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
         Label1.Location = New Point(260, 14)
         Label1.Name = "Label1"
         Label1.Size = New Size(471, 54)
@@ -721,7 +725,7 @@ Partial Class MainForm
         ' lbltotalbooks
         ' 
         lbltotalbooks.BackColor = Color.Transparent
-        lbltotalbooks.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lbltotalbooks.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lbltotalbooks.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         lbltotalbooks.Location = New Point(148, 11)
         lbltotalbooks.Name = "lbltotalbooks"
@@ -759,8 +763,8 @@ Partial Class MainForm
         tbl_paneldash.Location = New Point(27, 39)
         tbl_paneldash.Name = "tbl_paneldash"
         tbl_paneldash.RowCount = 2
-        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50F))
-        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50F))
+        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0F))
+        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0F))
         tbl_paneldash.Size = New Size(851, 246)
         tbl_paneldash.TabIndex = 0
         ' 
@@ -1105,12 +1109,47 @@ Partial Class MainForm
         ' Panel_welcome
         ' 
         Panel_welcome.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        Panel_welcome.Controls.Add(lblnotifcount)
+        Panel_welcome.Controls.Add(btnnotif)
         Panel_welcome.Controls.Add(lblgmail)
         Panel_welcome.Controls.Add(Label6)
-        Panel_welcome.Location = New Point(432, 1)
+        Panel_welcome.Location = New Point(382, 1)
         Panel_welcome.Name = "Panel_welcome"
-        Panel_welcome.Size = New Size(276, 39)
+        Panel_welcome.Size = New Size(326, 39)
         Panel_welcome.TabIndex = 21
+        ' 
+        ' lblnotifcount
+        ' 
+        lblnotifcount.BackColor = Color.Red
+        lblnotifcount.Font = New Font("Tahoma", 7.5F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lblnotifcount.ForeColor = Color.White
+        lblnotifcount.Location = New Point(30, 1)
+        lblnotifcount.Name = "lblnotifcount"
+        lblnotifcount.Size = New Size(24, 18)
+        lblnotifcount.TabIndex = 5
+        lblnotifcount.Text = "0"
+        lblnotifcount.TextAlign = ContentAlignment.MiddleCenter
+        lblnotifcount.Visible = False
+        ' 
+        ' btnnotif
+        ' 
+        btnnotif.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        btnnotif.BorderRadius = 9
+        btnnotif.BorderThickness = 1
+        btnnotif.CustomizableEdges = CustomizableEdges34
+        btnnotif.DisabledState.BorderColor = Color.DarkGray
+        btnnotif.DisabledState.CustomBorderColor = Color.DarkGray
+        btnnotif.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
+        btnnotif.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
+        btnnotif.FillColor = Color.Transparent
+        btnnotif.Font = New Font("Segoe UI Emoji", 12.0F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
+        btnnotif.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        btnnotif.Location = New Point(6, 4)
+        btnnotif.Name = "btnnotif"
+        btnnotif.ShadowDecoration.CustomizableEdges = CustomizableEdges35
+        btnnotif.Size = New Size(38, 32)
+        btnnotif.TabIndex = 4
+        btnnotif.Text = "🔔"
         ' 
         ' lblgmail
         ' 
@@ -1118,7 +1157,7 @@ Partial Class MainForm
         lblgmail.AutoSize = True
         lblgmail.Font = New Font("Tahoma", 11.25F, FontStyle.Bold)
         lblgmail.ForeColor = Color.Gray
-        lblgmail.Location = New Point(110, 11)
+        lblgmail.Location = New Point(160, 11)
         lblgmail.Name = "lblgmail"
         lblgmail.Size = New Size(153, 18)
         lblgmail.TabIndex = 3
@@ -1130,7 +1169,7 @@ Partial Class MainForm
         Label6.AutoSize = True
         Label6.Font = New Font("Tahoma", 11.25F, FontStyle.Bold)
         Label6.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label6.Location = New Point(20, 11)
+        Label6.Location = New Point(69, 11)
         Label6.Name = "Label6"
         Label6.Size = New Size(81, 18)
         Label6.TabIndex = 2
@@ -1153,7 +1192,7 @@ Partial Class MainForm
         ' 
         ' MainForm
         ' 
-        AutoScaleDimensions = New SizeF(7F, 15F)
+        AutoScaleDimensions = New SizeF(7.0F, 15.0F)
         AutoScaleMode = AutoScaleMode.Font
         ClientSize = New Size(1015, 515)
         ControlBox = False
@@ -1292,5 +1331,7 @@ Partial Class MainForm
     Friend WithEvents BorrowLimitToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents LibraryCardToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents InboxToolStripMenuItem As ToolStripMenuItem
+    Friend WithEvents btnnotif As Guna.UI2.WinForms.Guna2Button
+    Friend WithEvents lblnotifcount As Label
 
 End Class

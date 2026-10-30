@@ -1,6 +1,8 @@
 ﻿Imports MySql.Data.MySqlClient
 
 Public Class Inbox
+    Private isFormattingGrid As Boolean = False
+
     Private Sub Inbox_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         Try
             GlobalVarsModule.EnsureInboxTableExists()
@@ -43,6 +45,8 @@ Public Class Inbox
         End Try
 
         AddHandler DataGridView1.DataBindingComplete, Sub(s, ev)
+                                                          If isFormattingGrid Then Return
+                                                          isFormattingGrid = True
                                                           Try
                                                               If DataGridView1.Columns.Count = 0 Then Return
                                                               For Each col As DataGridViewColumn In DataGridView1.Columns
@@ -106,6 +110,8 @@ Public Class Inbox
 
                                                               DataGridView1.ClearSelection()
                                                           Catch
+                                                          Finally
+                                                              isFormattingGrid = False
                                                           End Try
                                                       End Sub
     End Sub

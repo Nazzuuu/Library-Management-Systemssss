@@ -9,6 +9,7 @@
     End Sub
 
     Private Sub Guna2Button1_Click(sender As Object, e As EventArgs) Handles btnpenaltyteachers.Click
-
+        PenaltyTeacher.RefreshPenaltyData()
+        PenaltyTeacher.ShowDialog()
     End Sub
 End Class

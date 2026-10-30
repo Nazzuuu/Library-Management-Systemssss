@@ -375,7 +375,7 @@ Public Class BorrowerCreateAccount
                     MessageBox.Show("Account successfully created.", "Registration Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     clear()
 
-                    login.Show()
+                    'login.Show()
                     Me.Hide()
                 Else
                     MessageBox.Show("Account creation failed. Please try again.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -415,10 +415,10 @@ Public Class BorrowerCreateAccount
     End Function
 
 
-    Private Sub LinkLabel1_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs) Handles LinkLabel1.LinkClicked
+    Private Sub LinkLabel1_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs)
 
-        login.Show()
-        Me.Hide()
+        login.Show
+        Hide
     End Sub
 
     Private Sub PictureBox1_MouseHover_1(sender As Object, e As EventArgs) Handles PictureBox1.MouseHover

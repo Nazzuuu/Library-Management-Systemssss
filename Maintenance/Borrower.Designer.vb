@@ -35,10 +35,8 @@ Partial Class Borrower
         Dim CustomizableEdges6 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges7 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges8 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges31 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges32 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges33 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges34 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges11 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges12 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges13 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
@@ -59,8 +57,14 @@ Partial Class Borrower
         Dim CustomizableEdges28 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges29 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges30 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges31 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges32 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Guna2Elipse1 = New Guna.UI2.WinForms.Guna2Elipse(components)
         DataGridView1 = New DataGridView()
+        Edit = New DataGridViewButtonColumn()
+        Delete = New DataGridViewButtonColumn()
         PictureBox1 = New PictureBox()
         txtsearch = New Guna.UI2.WinForms.Guna2TextBox()
         btnclear = New Guna.UI2.WinForms.Guna2Button()
@@ -101,14 +105,15 @@ Partial Class Borrower
         txtemployeeno = New Guna.UI2.WinForms.Guna2TextBox()
         panel_borrower = New Panel()
         OpenFileDialog1 = New OpenFileDialog()
-        Edit = New DataGridViewButtonColumn()
-        Delete = New DataGridViewButtonColumn()
+        lblcreateaccount = New LinkLabel()
+        Guna2Panel1 = New Guna.UI2.WinForms.Guna2Panel()
         CType(DataGridView1, ComponentModel.ISupportInitialize).BeginInit()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
         Guna2GradientPanel1.SuspendLayout()
         Guna2GroupBox1.SuspendLayout()
         Panel1.SuspendLayout()
         panel_borrower.SuspendLayout()
+        Guna2Panel1.SuspendLayout()
         SuspendLayout()
         ' 
         ' Guna2Elipse1
@@ -164,6 +169,22 @@ Partial Class Borrower
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
         DataGridView1.Size = New Size(1234, 231)
         DataGridView1.TabIndex = 29
+        ' 
+        ' Edit
+        ' 
+        Edit.HeaderText = "Edit"
+        Edit.Name = "Edit"
+        Edit.ReadOnly = True
+        Edit.Text = "✎"
+        Edit.UseColumnTextForButtonValue = True
+        ' 
+        ' Delete
+        ' 
+        Delete.HeaderText = "Delete"
+        Delete.Name = "Delete"
+        Delete.ReadOnly = True
+        Delete.Text = "🗑"
+        Delete.UseColumnTextForButtonValue = True
         ' 
         ' PictureBox1
         ' 
@@ -269,6 +290,7 @@ Partial Class Borrower
         Guna2GroupBox1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Guna2GroupBox1.BorderRadius = 9
         Guna2GroupBox1.BorderThickness = 2
+        Guna2GroupBox1.Controls.Add(Guna2Panel1)
         Guna2GroupBox1.Controls.Add(btnexport)
         Guna2GroupBox1.Controls.Add(CheckBox1)
         Guna2GroupBox1.Controls.Add(Label7)
@@ -304,13 +326,13 @@ Partial Class Borrower
         Guna2GroupBox1.Controls.Add(txtfname)
         Guna2GroupBox1.Controls.Add(txtemployeeno)
         Guna2GroupBox1.CustomBorderColor = Color.Transparent
-        Guna2GroupBox1.CustomizableEdges = CustomizableEdges31
+        Guna2GroupBox1.CustomizableEdges = CustomizableEdges33
         Guna2GroupBox1.FillColor = Color.Transparent
         Guna2GroupBox1.Font = New Font("Segoe UI", 9F)
         Guna2GroupBox1.ForeColor = Color.FromArgb(CByte(125), CByte(137), CByte(149))
         Guna2GroupBox1.Location = New Point(12, 14)
         Guna2GroupBox1.Name = "Guna2GroupBox1"
-        Guna2GroupBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges32
+        Guna2GroupBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges34
         Guna2GroupBox1.Size = New Size(1333, 626)
         Guna2GroupBox1.TabIndex = 0
         ' 
@@ -319,7 +341,7 @@ Partial Class Borrower
         btnexport.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnexport.BorderRadius = 9
         btnexport.BorderThickness = 1
-        btnexport.CustomizableEdges = CustomizableEdges9
+        btnexport.CustomizableEdges = CustomizableEdges11
         btnexport.DisabledState.BorderColor = Color.DarkGray
         btnexport.DisabledState.CustomBorderColor = Color.DarkGray
         btnexport.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
@@ -329,7 +351,7 @@ Partial Class Borrower
         btnexport.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnexport.Location = New Point(30, 285)
         btnexport.Name = "btnexport"
-        btnexport.ShadowDecoration.CustomizableEdges = CustomizableEdges10
+        btnexport.ShadowDecoration.CustomizableEdges = CustomizableEdges12
         btnexport.Size = New Size(155, 27)
         btnexport.TabIndex = 111
         btnexport.Text = "IMPORT FILE"
@@ -432,7 +454,7 @@ Partial Class Borrower
         ' 
         txtcontactnumber.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtcontactnumber.BorderRadius = 12
-        txtcontactnumber.CustomizableEdges = CustomizableEdges11
+        txtcontactnumber.CustomizableEdges = CustomizableEdges13
         txtcontactnumber.DefaultText = ""
         txtcontactnumber.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtcontactnumber.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -447,7 +469,7 @@ Partial Class Borrower
         txtcontactnumber.Name = "txtcontactnumber"
         txtcontactnumber.PlaceholderText = ""
         txtcontactnumber.SelectedText = ""
-        txtcontactnumber.ShadowDecoration.CustomizableEdges = CustomizableEdges12
+        txtcontactnumber.ShadowDecoration.CustomizableEdges = CustomizableEdges14
         txtcontactnumber.Size = New Size(232, 33)
         txtcontactnumber.TabIndex = 4
         ' 
@@ -503,7 +525,7 @@ Partial Class Borrower
         cbstrand.BackColor = Color.Transparent
         cbstrand.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         cbstrand.BorderRadius = 12
-        cbstrand.CustomizableEdges = CustomizableEdges13
+        cbstrand.CustomizableEdges = CustomizableEdges15
         cbstrand.DrawMode = DrawMode.OwnerDrawFixed
         cbstrand.DropDownStyle = ComboBoxStyle.DropDownList
         cbstrand.FocusedColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
@@ -513,7 +535,7 @@ Partial Class Borrower
         cbstrand.ItemHeight = 30
         cbstrand.Location = New Point(942, 285)
         cbstrand.Name = "cbstrand"
-        cbstrand.ShadowDecoration.CustomizableEdges = CustomizableEdges14
+        cbstrand.ShadowDecoration.CustomizableEdges = CustomizableEdges16
         cbstrand.Size = New Size(232, 36)
         cbstrand.TabIndex = 8
         ' 
@@ -533,7 +555,7 @@ Partial Class Borrower
         cbsection.BackColor = Color.Transparent
         cbsection.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         cbsection.BorderRadius = 12
-        cbsection.CustomizableEdges = CustomizableEdges15
+        cbsection.CustomizableEdges = CustomizableEdges17
         cbsection.DrawMode = DrawMode.OwnerDrawFixed
         cbsection.DropDownStyle = ComboBoxStyle.DropDownList
         cbsection.FocusedColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
@@ -543,7 +565,7 @@ Partial Class Borrower
         cbsection.ItemHeight = 30
         cbsection.Location = New Point(942, 216)
         cbsection.Name = "cbsection"
-        cbsection.ShadowDecoration.CustomizableEdges = CustomizableEdges16
+        cbsection.ShadowDecoration.CustomizableEdges = CustomizableEdges18
         cbsection.Size = New Size(232, 36)
         cbsection.TabIndex = 7
         ' 
@@ -563,7 +585,7 @@ Partial Class Borrower
         cbgrade.BackColor = Color.Transparent
         cbgrade.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         cbgrade.BorderRadius = 12
-        cbgrade.CustomizableEdges = CustomizableEdges17
+        cbgrade.CustomizableEdges = CustomizableEdges19
         cbgrade.DrawMode = DrawMode.OwnerDrawFixed
         cbgrade.DropDownStyle = ComboBoxStyle.DropDownList
         cbgrade.FocusedColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
@@ -573,7 +595,7 @@ Partial Class Borrower
         cbgrade.ItemHeight = 30
         cbgrade.Location = New Point(942, 151)
         cbgrade.Name = "cbgrade"
-        cbgrade.ShadowDecoration.CustomizableEdges = CustomizableEdges18
+        cbgrade.ShadowDecoration.CustomizableEdges = CustomizableEdges20
         cbgrade.Size = New Size(232, 36)
         cbgrade.TabIndex = 6
         ' 
@@ -593,7 +615,7 @@ Partial Class Borrower
         cbdepartment.BackColor = Color.Transparent
         cbdepartment.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         cbdepartment.BorderRadius = 12
-        cbdepartment.CustomizableEdges = CustomizableEdges19
+        cbdepartment.CustomizableEdges = CustomizableEdges21
         cbdepartment.DrawMode = DrawMode.OwnerDrawFixed
         cbdepartment.DropDownStyle = ComboBoxStyle.DropDownList
         cbdepartment.FocusedColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
@@ -603,7 +625,7 @@ Partial Class Borrower
         cbdepartment.ItemHeight = 30
         cbdepartment.Location = New Point(942, 85)
         cbdepartment.Name = "cbdepartment"
-        cbdepartment.ShadowDecoration.CustomizableEdges = CustomizableEdges20
+        cbdepartment.ShadowDecoration.CustomizableEdges = CustomizableEdges22
         cbdepartment.Size = New Size(232, 36)
         cbdepartment.TabIndex = 5
         ' 
@@ -633,7 +655,7 @@ Partial Class Borrower
         ' 
         txtlrn.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtlrn.BorderRadius = 12
-        txtlrn.CustomizableEdges = CustomizableEdges21
+        txtlrn.CustomizableEdges = CustomizableEdges23
         txtlrn.DefaultText = ""
         txtlrn.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtlrn.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -648,7 +670,7 @@ Partial Class Borrower
         txtlrn.Name = "txtlrn"
         txtlrn.PlaceholderText = ""
         txtlrn.SelectedText = ""
-        txtlrn.ShadowDecoration.CustomizableEdges = CustomizableEdges22
+        txtlrn.ShadowDecoration.CustomizableEdges = CustomizableEdges24
         txtlrn.Size = New Size(232, 33)
         txtlrn.TabIndex = 3
         ' 
@@ -667,7 +689,7 @@ Partial Class Borrower
         ' 
         txtmname.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtmname.BorderRadius = 12
-        txtmname.CustomizableEdges = CustomizableEdges23
+        txtmname.CustomizableEdges = CustomizableEdges25
         txtmname.DefaultText = ""
         txtmname.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtmname.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -682,7 +704,7 @@ Partial Class Borrower
         txtmname.Name = "txtmname"
         txtmname.PlaceholderText = ""
         txtmname.SelectedText = ""
-        txtmname.ShadowDecoration.CustomizableEdges = CustomizableEdges24
+        txtmname.ShadowDecoration.CustomizableEdges = CustomizableEdges26
         txtmname.Size = New Size(232, 33)
         txtmname.TabIndex = 2
         ' 
@@ -701,7 +723,7 @@ Partial Class Borrower
         ' 
         txtlname.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtlname.BorderRadius = 12
-        txtlname.CustomizableEdges = CustomizableEdges25
+        txtlname.CustomizableEdges = CustomizableEdges27
         txtlname.DefaultText = ""
         txtlname.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtlname.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -716,7 +738,7 @@ Partial Class Borrower
         txtlname.Name = "txtlname"
         txtlname.PlaceholderText = ""
         txtlname.SelectedText = ""
-        txtlname.ShadowDecoration.CustomizableEdges = CustomizableEdges26
+        txtlname.ShadowDecoration.CustomizableEdges = CustomizableEdges28
         txtlname.Size = New Size(232, 33)
         txtlname.TabIndex = 1
         ' 
@@ -724,7 +746,7 @@ Partial Class Borrower
         ' 
         txtfname.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtfname.BorderRadius = 12
-        txtfname.CustomizableEdges = CustomizableEdges27
+        txtfname.CustomizableEdges = CustomizableEdges29
         txtfname.DefaultText = ""
         txtfname.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtfname.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -739,7 +761,7 @@ Partial Class Borrower
         txtfname.Name = "txtfname"
         txtfname.PlaceholderText = ""
         txtfname.SelectedText = ""
-        txtfname.ShadowDecoration.CustomizableEdges = CustomizableEdges28
+        txtfname.ShadowDecoration.CustomizableEdges = CustomizableEdges30
         txtfname.Size = New Size(232, 33)
         txtfname.TabIndex = 0
         ' 
@@ -747,7 +769,7 @@ Partial Class Borrower
         ' 
         txtemployeeno.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtemployeeno.BorderRadius = 12
-        txtemployeeno.CustomizableEdges = CustomizableEdges29
+        txtemployeeno.CustomizableEdges = CustomizableEdges31
         txtemployeeno.DefaultText = ""
         txtemployeeno.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtemployeeno.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -762,7 +784,7 @@ Partial Class Borrower
         txtemployeeno.Name = "txtemployeeno"
         txtemployeeno.PlaceholderText = ""
         txtemployeeno.SelectedText = ""
-        txtemployeeno.ShadowDecoration.CustomizableEdges = CustomizableEdges30
+        txtemployeeno.ShadowDecoration.CustomizableEdges = CustomizableEdges32
         txtemployeeno.Size = New Size(232, 33)
         txtemployeeno.TabIndex = 73
         ' 
@@ -779,21 +801,32 @@ Partial Class Borrower
         ' 
         OpenFileDialog1.FileName = "OpenFileDialog1"
         ' 
-        ' Edit
+        ' lblcreateaccount
         ' 
-        Edit.HeaderText = "Edit"
-        Edit.Name = "Edit"
-        Edit.ReadOnly = True
-        Edit.Text = "✎"
-        Edit.UseColumnTextForButtonValue = True
+        lblcreateaccount.AutoSize = True
+        lblcreateaccount.Font = New Font("Tahoma", 11.25F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lblcreateaccount.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        lblcreateaccount.LinkColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        lblcreateaccount.Location = New Point(18, 7)
+        lblcreateaccount.Name = "lblcreateaccount"
+        lblcreateaccount.Size = New Size(196, 18)
+        lblcreateaccount.TabIndex = 112
+        lblcreateaccount.TabStop = True
+        lblcreateaccount.Text = "Create Borrower Account"
         ' 
-        ' Delete
+        ' Guna2Panel1
         ' 
-        Delete.HeaderText = "Delete"
-        Delete.Name = "Delete"
-        Delete.ReadOnly = True
-        Delete.Text = "🗑"
-        Delete.UseColumnTextForButtonValue = True
+        Guna2Panel1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        Guna2Panel1.BorderRadius = 5
+        Guna2Panel1.BorderStyle = Drawing2D.DashStyle.Dash
+        Guna2Panel1.BorderThickness = 2
+        Guna2Panel1.Controls.Add(lblcreateaccount)
+        Guna2Panel1.CustomizableEdges = CustomizableEdges9
+        Guna2Panel1.Location = New Point(1085, 14)
+        Guna2Panel1.Name = "Guna2Panel1"
+        Guna2Panel1.ShadowDecoration.CustomizableEdges = CustomizableEdges10
+        Guna2Panel1.Size = New Size(234, 33)
+        Guna2Panel1.TabIndex = 113
         ' 
         ' Borrower
         ' 
@@ -812,6 +845,8 @@ Partial Class Borrower
         Panel1.ResumeLayout(False)
         Panel1.PerformLayout()
         panel_borrower.ResumeLayout(False)
+        Guna2Panel1.ResumeLayout(False)
+        Guna2Panel1.PerformLayout()
         ResumeLayout(False)
     End Sub
 
@@ -859,5 +894,7 @@ Partial Class Borrower
     Friend WithEvents btnexport As Guna.UI2.WinForms.Guna2Button
     Friend WithEvents Edit As DataGridViewButtonColumn
     Friend WithEvents Delete As DataGridViewButtonColumn
+    Friend WithEvents lblcreateaccount As LinkLabel
+    Friend WithEvents Guna2Panel1 As Guna.UI2.WinForms.Guna2Panel
 
 End Class

@@ -9,6 +9,9 @@ Public Class PUR
     '==========================================================
     Private _currentFilter As String = "NOT PAID"
 
+    ' ADDED: sariling refresh timer ng PUR (hindi naha-hadlangan ng IsUserEditingForm)
+    Private WithEvents tmrPurRefresh As New Timer() With {.Interval = 2000}
+
 
     Private Async Sub PUR_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
@@ -36,7 +39,127 @@ Public Class PUR
             2000
         )
 
+        LoadPurGridDirect() ' ADDED
+
+        tmrPurRefresh.Start() ' ADDED
+
     End Sub
+
+
+    ' ADDED: tuwing lalabas/ipapakita ulit ang form, i-sync at i-load ulit ang grid
+    Private Sub PUR_VisibleChanged(sender As Object, e As EventArgs) Handles Me.VisibleChanged
+
+        If Me.Visible Then
+
+            SyncNotPenalizedToPUR()
+            SyncPaymentStatusToPUR()
+            LoadPurGridDirect()
+
+        End If
+
+    End Sub
+
+
+    ' ADDED: tick ng sariling timer; hindi gagalaw kapag nagse-search o hindi nakikita ang form
+    Private Sub tmrPurRefresh_Tick(sender As Object, e As EventArgs) Handles tmrPurRefresh.Tick
+
+        Try
+
+            If Me.IsDisposed OrElse Not Me.Visible Then Return
+
+            If txtsearch.Text.Trim() <> String.Empty Then Return
+
+            LoadPurGridDirect()
+
+        Catch ex As Exception
+
+            Debug.WriteLine("tmrPurRefresh_Tick failed: " & ex.Message)
+
+        End Try
+
+    End Sub
+
+
+    ' ADDED: direktang load ng grid (hindi umaasa sa AutoRefreshGrid timer)
+    ' Hindi nire-rebind kung pareho lang ang laman, para hindi mawala ang selection/scroll
+    Private Sub LoadPurGridDirect()
+
+        Try
+
+            If DataGridView1.InvokeRequired Then
+
+                DataGridView1.Invoke(
+                    New Action(AddressOf LoadPurGridDirect)
+                )
+
+                Return
+
+            End If
+
+            Dim dt As New DataTable()
+
+            Using conn As New MySqlConnection(
+                GlobalVarsModule.connectionString)
+
+                Using adap As New MySqlDataAdapter(
+                    BuildPurQuery(_currentFilter),
+                    conn)
+
+                    adap.Fill(dt)
+
+                End Using
+
+            End Using
+
+            Dim existing As DataTable =
+                TryCast(DataGridView1.DataSource, DataTable)
+
+            If existing IsNot Nothing AndAlso PurTablesEqual(existing, dt) Then
+                Return
+            End If
+
+            DataGridView1.AutoGenerateColumns = True
+            DataGridView1.DataSource = dt
+            DataGridView1.ClearSelection()
+
+        Catch ex As Exception
+
+            Debug.WriteLine("LoadPurGridDirect failed: " & ex.Message)
+
+        End Try
+
+    End Sub
+
+
+    ' ADDED: pang-compare ng dalawang table (row count + laman ng bawat cell)
+    Private Function PurTablesEqual(
+        ByVal a As DataTable,
+        ByVal b As DataTable
+    ) As Boolean
+
+        If a Is Nothing OrElse b Is Nothing Then Return False
+        If a.Columns.Count <> b.Columns.Count Then Return False
+        If a.Rows.Count <> b.Rows.Count Then Return False
+
+        For r As Integer = 0 To a.Rows.Count - 1
+
+            For c As Integer = 0 To a.Columns.Count - 1
+
+                Dim va As String =
+                    If(IsDBNull(a.Rows(r)(c)), "", Convert.ToString(a.Rows(r)(c)))
+
+                Dim vb As String =
+                    If(IsDBNull(b.Rows(r)(c)), "", Convert.ToString(b.Rows(r)(c)))
+
+                If va <> vb Then Return False
+
+            Next
+
+        Next
+
+        Return True
+
+    End Function
 
 
     Private Sub SyncNotPenalizedToPUR()
@@ -283,6 +406,9 @@ Public Class PUR
         If filter IsNot Nothing AndAlso
            filter.Trim().ToUpper() = "PAID" Then
 
+            ' CHANGED: isinama ang 'NOT PAID' para makita rin sa View Paid
+            ' ang mga pinenalize na Not Paid. Kapag nag-Paid / Replaced Book
+            ' na, ang status ng parehong row ang mababago.
             Return "SELECT " &
                    "MAX(`Borrower`) AS `Borrower`, " &
                    "MAX(`Fullname`) AS `Fullname`, " &
@@ -293,7 +419,7 @@ Public Class PUR
                    "`TransactionReceipt` " &
                    "FROM `pur_tbl` " &
                    "WHERE UPPER(TRIM(`Status`)) IN " &
-                   "('PAID', 'REPLACED BOOK') " &
+                   "('NOT PAID', 'PAID', 'REPLACED BOOK') " &
                    "GROUP BY `TransactionReceipt` " &
                    "ORDER BY MAX(`ID`) DESC"
 
@@ -329,6 +455,8 @@ Public Class PUR
                 BuildPurQuery(_currentFilter)
             )
 
+            LoadPurGridDirect() ' ADDED
+
         Catch
 
         End Try
@@ -353,6 +481,8 @@ Public Class PUR
             query,
             2000
         )
+
+        LoadPurGridDirect() ' ADDED
 
 
         Try

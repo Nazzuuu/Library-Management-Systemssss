@@ -25,21 +25,22 @@ Partial Class BorrowerCreateAccount
         components = New ComponentModel.Container()
         Dim CustomizableEdges7 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges8 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges11 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges12 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges13 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges14 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges15 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges16 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges17 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges5 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges6 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges3 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges4 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges1 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges2 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Guna2Elipse1 = New Guna.UI2.WinForms.Guna2Elipse(components)
-        LinkLabel1 = New LinkLabel()
         lblexample = New Label()
         PictureBox1 = New PictureBox()
         Guna2Elipse2 = New Guna.UI2.WinForms.Guna2Elipse(components)
@@ -49,7 +50,6 @@ Partial Class BorrowerCreateAccount
         Guna2ControlBox1 = New Guna.UI2.WinForms.Guna2ControlBox()
         Label3 = New Label()
         Panel1 = New Panel()
-        Label4 = New Label()
         Label2 = New Label()
         Label1 = New Label()
         txtpass = New Guna.UI2.WinForms.Guna2TextBox()
@@ -67,6 +67,7 @@ Partial Class BorrowerCreateAccount
         Label7 = New Label()
         txtemail = New Guna.UI2.WinForms.Guna2TextBox()
         lbldomain = New Label()
+        Guna2ControlBox2 = New Guna.UI2.WinForms.Guna2ControlBox()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
         Panel_btnlogin.SuspendLayout()
         CType(Guna2CirclePictureBox1, ComponentModel.ISupportInitialize).BeginInit()
@@ -78,17 +79,6 @@ Partial Class BorrowerCreateAccount
         ' 
         Guna2Elipse1.BorderRadius = 9
         Guna2Elipse1.TargetControl = Me
-        ' 
-        ' LinkLabel1
-        ' 
-        LinkLabel1.AutoSize = True
-        LinkLabel1.Font = New Font("Tahoma", 11.25F, FontStyle.Italic, GraphicsUnit.Point, CByte(0))
-        LinkLabel1.Location = New Point(476, 337)
-        LinkLabel1.Name = "LinkLabel1"
-        LinkLabel1.Size = New Size(41, 18)
-        LinkLabel1.TabIndex = 86
-        LinkLabel1.TabStop = True
-        LinkLabel1.Text = "Login"
         ' 
         ' lblexample
         ' 
@@ -140,7 +130,7 @@ Partial Class BorrowerCreateAccount
         btnsignup.ShadowDecoration.CustomizableEdges = CustomizableEdges8
         btnsignup.Size = New Size(155, 33)
         btnsignup.TabIndex = 4
-        btnsignup.Text = "Sign Up"
+        btnsignup.Text = "SAVE"
         ' 
         ' Guna2CirclePictureBox1
         ' 
@@ -149,7 +139,7 @@ Partial Class BorrowerCreateAccount
         Guna2CirclePictureBox1.ImageRotate = 0F
         Guna2CirclePictureBox1.Location = New Point(17, 4)
         Guna2CirclePictureBox1.Name = "Guna2CirclePictureBox1"
-        Guna2CirclePictureBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges9
+        Guna2CirclePictureBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges11
         Guna2CirclePictureBox1.ShadowDecoration.Mode = Guna.UI2.WinForms.Enums.ShadowMode.Circle
         Guna2CirclePictureBox1.Size = New Size(82, 53)
         Guna2CirclePictureBox1.SizeMode = PictureBoxSizeMode.StretchImage
@@ -159,12 +149,12 @@ Partial Class BorrowerCreateAccount
         ' Guna2ControlBox1
         ' 
         Guna2ControlBox1.Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        Guna2ControlBox1.CustomizableEdges = CustomizableEdges10
+        Guna2ControlBox1.CustomizableEdges = CustomizableEdges12
         Guna2ControlBox1.FillColor = Color.Transparent
         Guna2ControlBox1.IconColor = Color.White
         Guna2ControlBox1.Location = New Point(1380, 2)
         Guna2ControlBox1.Name = "Guna2ControlBox1"
-        Guna2ControlBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges11
+        Guna2ControlBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges13
         Guna2ControlBox1.Size = New Size(36, 30)
         Guna2ControlBox1.TabIndex = 2
         ' 
@@ -183,6 +173,7 @@ Partial Class BorrowerCreateAccount
         ' Panel1
         ' 
         Panel1.BackColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        Panel1.Controls.Add(Guna2ControlBox2)
         Panel1.Controls.Add(Guna2CirclePictureBox1)
         Panel1.Controls.Add(Guna2ControlBox1)
         Panel1.Controls.Add(Label3)
@@ -191,17 +182,6 @@ Partial Class BorrowerCreateAccount
         Panel1.Name = "Panel1"
         Panel1.Size = New Size(871, 62)
         Panel1.TabIndex = 80
-        ' 
-        ' Label4
-        ' 
-        Label4.AutoSize = True
-        Label4.Font = New Font("Tahoma", 11.25F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
-        Label4.ForeColor = SystemColors.WindowFrame
-        Label4.Location = New Point(297, 337)
-        Label4.Name = "Label4"
-        Label4.Size = New Size(178, 18)
-        Label4.TabIndex = 85
-        Label4.Text = "Already have an Account?"
         ' 
         ' Label2
         ' 
@@ -229,7 +209,7 @@ Partial Class BorrowerCreateAccount
         ' 
         txtpass.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtpass.BorderRadius = 14
-        txtpass.CustomizableEdges = CustomizableEdges12
+        txtpass.CustomizableEdges = CustomizableEdges14
         txtpass.DefaultText = ""
         txtpass.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtpass.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -244,7 +224,7 @@ Partial Class BorrowerCreateAccount
         txtpass.Name = "txtpass"
         txtpass.PlaceholderText = ""
         txtpass.SelectedText = ""
-        txtpass.ShadowDecoration.CustomizableEdges = CustomizableEdges13
+        txtpass.ShadowDecoration.CustomizableEdges = CustomizableEdges15
         txtpass.Size = New Size(238, 28)
         txtpass.TabIndex = 4
         ' 
@@ -252,7 +232,7 @@ Partial Class BorrowerCreateAccount
         ' 
         txtuser.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtuser.BorderRadius = 14
-        txtuser.CustomizableEdges = CustomizableEdges14
+        txtuser.CustomizableEdges = CustomizableEdges16
         txtuser.DefaultText = ""
         txtuser.DisabledState.BorderColor = Color.FromArgb(CByte(208), CByte(208), CByte(208))
         txtuser.DisabledState.FillColor = Color.FromArgb(CByte(226), CByte(226), CByte(226))
@@ -268,7 +248,7 @@ Partial Class BorrowerCreateAccount
         txtuser.Name = "txtuser"
         txtuser.PlaceholderText = ""
         txtuser.SelectedText = ""
-        txtuser.ShadowDecoration.CustomizableEdges = CustomizableEdges15
+        txtuser.ShadowDecoration.CustomizableEdges = CustomizableEdges17
         txtuser.Size = New Size(238, 28)
         txtuser.TabIndex = 3
         ' 
@@ -457,6 +437,19 @@ Partial Class BorrowerCreateAccount
         lbldomain.TabIndex = 124
         lbldomain.Text = "Name@domain.com"
         ' 
+        ' Guna2ControlBox2
+        ' 
+        Guna2ControlBox2.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        Guna2ControlBox2.CustomizableEdges = CustomizableEdges9
+        Guna2ControlBox2.FillColor = Color.Transparent
+        Guna2ControlBox2.Font = New Font("Modern No. 20", 11.249999F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        Guna2ControlBox2.IconColor = Color.White
+        Guna2ControlBox2.Location = New Point(840, 1)
+        Guna2ControlBox2.Name = "Guna2ControlBox2"
+        Guna2ControlBox2.ShadowDecoration.CustomizableEdges = CustomizableEdges10
+        Guna2ControlBox2.Size = New Size(31, 29)
+        Guna2ControlBox2.TabIndex = 10
+        ' 
         ' BorrowerCreateAccount
         ' 
         AutoScaleDimensions = New SizeF(7F, 15F)
@@ -472,12 +465,10 @@ Partial Class BorrowerCreateAccount
         Controls.Add(Label5)
         Controls.Add(txtlrn)
         Controls.Add(Panel2)
-        Controls.Add(LinkLabel1)
         Controls.Add(lblexample)
         Controls.Add(PictureBox1)
         Controls.Add(Panel_btnlogin)
         Controls.Add(Panel1)
-        Controls.Add(Label4)
         Controls.Add(Label2)
         Controls.Add(Label1)
         Controls.Add(txtpass)
@@ -498,7 +489,6 @@ Partial Class BorrowerCreateAccount
     End Sub
 
     Friend WithEvents Guna2Elipse1 As Guna.UI2.WinForms.Guna2Elipse
-    Friend WithEvents LinkLabel1 As LinkLabel
     Friend WithEvents lblexample As Label
     Friend WithEvents PictureBox1 As PictureBox
     Friend WithEvents Panel_btnlogin As Panel
@@ -508,7 +498,6 @@ Partial Class BorrowerCreateAccount
     Friend WithEvents Guna2CirclePictureBox1 As Guna.UI2.WinForms.Guna2CirclePictureBox
     Friend WithEvents Guna2ControlBox1 As Guna.UI2.WinForms.Guna2ControlBox
     Friend WithEvents Label3 As Label
-    Friend WithEvents Label4 As Label
     Friend WithEvents Label2 As Label
     Friend WithEvents Label1 As Label
     Friend WithEvents txtpass As Guna.UI2.WinForms.Guna2TextBox
@@ -528,4 +517,5 @@ Partial Class BorrowerCreateAccount
     Friend WithEvents Label7 As Label
     Friend WithEvents txtemail As Guna.UI2.WinForms.Guna2TextBox
     Friend WithEvents lbldomain As Label
+    Friend WithEvents Guna2ControlBox2 As Guna.UI2.WinForms.Guna2ControlBox
 End Class

@@ -1,5 +1,6 @@
 ﻿Imports AForge.Video
 Imports AForge.Video.DirectShow
+Imports System.Threading.Tasks
 
 Public Class LibraryCardss
 
@@ -7,18 +8,19 @@ Public Class LibraryCardss
 
     End Sub
 
-    Private Sub btnstart_Click(sender As Object, e As EventArgs) Handles btnstart.Click
+    Private Async Sub btnstart_Click(sender As Object, e As EventArgs) Handles btnstart.Click
 
         userRequestedStart = True
         Try
-            ' disable start button immediately to prevent multiple clicks
+
             Try
                 btnstart.Enabled = False
             Catch
             End Try
-            If videoDevices Is Nothing Then
-                videoDevices = New FilterInfoCollection(FilterCategory.VideoInputDevice)
-            End If
+
+            videoDevices = Await GetVideoDevicesAsync()
+
+            If Me.IsDisposed OrElse Me.Disposing Then Return
 
             If videoDevices Is Nothing OrElse videoDevices.Count = 0 Then
                 userRequestedStart = False
@@ -80,7 +82,7 @@ Public Class LibraryCardss
                 Try
                     frm.LoadPreview(borrowerType, PictureBox2.Image, lblname.Text, identifier, lbldepartment.Text, librarianName)
 
-                    ' hide this form then show preview (preview is modeless)
+
                     Try
                         Me.Hide()
                     Catch
@@ -91,13 +93,12 @@ Public Class LibraryCardss
                                                        Me.Show()
                                                    Catch
                                                    End Try
-                                                   ' ensure camera controls are restored when returning from preview
+
                                                    Try
-                                                       ' if camera is not running, attempt to restart
+
                                                        If Not isCameraRunning Then
                                                            Try
-                                                               Dim devs As FilterInfoCollection = New FilterInfoCollection(FilterCategory.VideoInputDevice)
-                                                               If devs IsNot Nothing AndAlso devs.Count > 0 Then
+                                                               If knownDeviceCount > 0 Then
                                                                    userRequestedStart = True
                                                                    StartCamera()
                                                                End If
@@ -105,7 +106,7 @@ Public Class LibraryCardss
                                                            End Try
                                                        End If
 
-                                                       ' explicitly update control states
+
                                                        Try
                                                            btnstart.Enabled = Not isCameraRunning
                                                            btncapture.Enabled = isCameraRunning
@@ -120,7 +121,7 @@ Public Class LibraryCardss
 
                     frm.Show()
 
-                    ' show custom dialog positioned toward left side of preview form
+
                     Dim dr As DialogResult = PreviewOptionsForm.ShowForOwner(frm, "Print card or Close preview?")
 
                     If dr = DialogResult.Yes Then
@@ -166,11 +167,57 @@ Public Class LibraryCardss
     Private suppressNoDeviceForm As Boolean = False
     Private selectedEmployeeNo As String = ".."
 
+    Private isStarting As Boolean = False
+    Private isChecking As Boolean = False
+    Private frameBusy As Integer = 0
+    Private lastFrameTick As Long = 0
+    Private pendingStop As Task = Nothing
+    Private Const NO_FRAME_TIMEOUT_MS As Long = 8000
+
+
+    Private Async Function GetVideoDevicesAsync() As Task(Of FilterInfoCollection)
+        Try
+            Return Await Task.Run(Function() New FilterInfoCollection(FilterCategory.VideoInputDevice))
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
+    Private Sub ReleaseVideoSource()
+
+        Dim src As VideoCaptureDevice = videoSource
+        videoSource = Nothing
+
+        If src Is Nothing Then Return
+
+        Try
+            RemoveHandler src.NewFrame, AddressOf Video_NewFrame
+            RemoveHandler src.VideoSourceError, AddressOf VideoSource_Error
+            RemoveHandler src.PlayingFinished, AddressOf Video_PlayingFinished
+        Catch
+        End Try
+
+        pendingStop = Task.Run(
+            Sub()
+                Try
+                    src.SignalToStop()
+
+                    Dim sw As Stopwatch = Stopwatch.StartNew()
+
+                    While src.IsRunning AndAlso sw.ElapsedMilliseconds < 5000
+                        System.Threading.Thread.Sleep(50)
+                    End While
+                Catch
+                End Try
+            End Sub)
+
+    End Sub
+
     Private Sub SetCameraControlsEnabled(enabled As Boolean)
         Try
-            ' combobox removed; always allow select button when controls enabled
+
             btnselect.Enabled = enabled
-            ' start button should be disabled while camera is running
+
             btnstart.Enabled = enabled AndAlso Not isCameraRunning
             btncapture.Enabled = enabled AndAlso isCameraRunning
             btnretake.Enabled = enabled AndAlso (PictureBox2.Image IsNot Nothing)
@@ -181,19 +228,13 @@ Public Class LibraryCardss
 
 
 
-    Private Sub StartCamera()
+    Private Async Sub StartCamera()
+
+        If isStarting Then Return
+
+        isStarting = True
 
         Try
-
-            videoDevices = New FilterInfoCollection(FilterCategory.VideoInputDevice)
-
-            If videoDevices Is Nothing OrElse videoDevices.Count = 0 Then
-                isCameraRunning = False
-                ShowNoDeviceForm()
-                Return
-            End If
-
-
 
             If videoSource IsNot Nothing AndAlso videoSource.IsRunning Then
                 isCameraRunning = True
@@ -201,21 +242,45 @@ Public Class LibraryCardss
                 Return
             End If
 
+            videoDevices = Await GetVideoDevicesAsync()
+
+            If Me.IsDisposed OrElse Me.Disposing Then Return
+
+            knownDeviceCount = If(videoDevices Is Nothing, 0, videoDevices.Count)
+
+            If videoDevices Is Nothing OrElse videoDevices.Count = 0 Then
+                isCameraRunning = False
+                ShowNoDeviceForm()
+                Return
+            End If
+
+            Dim stopping As Task = pendingStop
+
+            If stopping IsNot Nothing Then
+                Await stopping
+            End If
+
+            If Me.IsDisposed OrElse Me.Disposing Then Return
+
+            ReleaseVideoSource()
+
 
             Dim idx As Integer = GetPreferredDeviceIndex()
 
-            videoSource = New VideoCaptureDevice(videoDevices(idx).MonikerString)
+            Dim src As New VideoCaptureDevice(videoDevices(idx).MonikerString)
 
-            AddHandler videoSource.NewFrame, AddressOf Video_NewFrame
-            AddHandler videoSource.VideoSourceError, AddressOf VideoSource_Error
-            AddHandler videoSource.PlayingFinished, AddressOf Video_PlayingFinished
+            AddHandler src.NewFrame, AddressOf Video_NewFrame
+            AddHandler src.VideoSourceError, AddressOf VideoSource_Error
+            AddHandler src.PlayingFinished, AddressOf Video_PlayingFinished
 
-            videoSource.Start()
+            videoSource = src
+
+            lastFrameTick = Environment.TickCount64
+
+            src.Start()
 
             isCameraRunning = True
             userRequestedStart = True
-
-            knownDeviceCount = videoDevices.Count
 
             SetCameraControlsEnabled(True)
 
@@ -228,6 +293,10 @@ Public Class LibraryCardss
 
             SetCameraControlsEnabled(False)
             ShowNoDeviceForm()
+
+        Finally
+
+            isStarting = False
 
         End Try
 
@@ -247,6 +316,7 @@ Public Class LibraryCardss
 
                     Try
 
+                        StopCamera()
                         isCameraRunning = False
                         SetCameraControlsEnabled(False)
                         ShowNoDeviceForm()
@@ -293,6 +363,7 @@ Public Class LibraryCardss
 
                             Try
 
+                                StopCamera()
                                 isCameraRunning = False
                                 SetCameraControlsEnabled(False)
                                 ShowNoDeviceForm()
@@ -309,18 +380,22 @@ Public Class LibraryCardss
     End Sub
 
 
-    Private Sub WatcherTimer_Tick(sender As Object, e As EventArgs)
+    Private Async Sub WatcherTimer_Tick(sender As Object, e As EventArgs)
+
+        If isChecking OrElse isStarting Then Return
+
+        isChecking = True
 
         Try
 
             Dim devs As FilterInfoCollection =
-                New FilterInfoCollection(FilterCategory.VideoInputDevice)
+                Await GetVideoDevicesAsync()
 
-            Dim count As Integer = 0
+            If Me.IsDisposed OrElse Me.Disposing Then Return
 
-            If devs IsNot Nothing Then
-                count = devs.Count
-            End If
+            If devs Is Nothing Then Return
+
+            Dim count As Integer = devs.Count
 
             If count = 0 Then
 
@@ -354,13 +429,27 @@ Public Class LibraryCardss
 
                 ElseIf isCameraRunning Then
 
-                    CloseNoDeviceForm()
+
+                    If Environment.TickCount64 - lastFrameTick > NO_FRAME_TIMEOUT_MS Then
+
+                        StopCamera()
+                        StartCamera()
+
+                    Else
+
+                        CloseNoDeviceForm()
+
+                    End If
 
                 End If
 
             End If
 
         Catch
+        Finally
+
+            isChecking = False
+
         End Try
 
     End Sub
@@ -509,8 +598,6 @@ Public Class LibraryCardss
 
                 End Sub
 
-
-            ' Use non-blocking show so main form remains responsive
             noDeviceForm.Show(Me)
 
         Catch
@@ -620,35 +707,7 @@ Public Class LibraryCardss
 
         Try
 
-            If videoSource IsNot Nothing Then
-
-                Try
-
-                    If videoSource.IsRunning Then
-
-                        RemoveHandler videoSource.NewFrame,
-                            AddressOf Video_NewFrame
-
-                        RemoveHandler videoSource.VideoSourceError,
-                            AddressOf VideoSource_Error
-
-                        RemoveHandler videoSource.PlayingFinished,
-                            AddressOf Video_PlayingFinished
-
-
-                        videoSource.SignalToStop()
-
-                        videoSource.WaitForStop()
-
-                    End If
-
-                Catch
-                End Try
-
-
-                videoSource = Nothing
-
-            End If
+            ReleaseVideoSource()
 
         Catch
 
@@ -673,65 +732,88 @@ Public Class LibraryCardss
 
         Try
 
-            Dim frame As Bitmap =
-                CType(eventArgs.Frame.Clone(), Bitmap)
-
+            lastFrameTick = Environment.TickCount64
 
             If PictureBox1.IsDisposed Then
-
-                frame.Dispose()
                 Return
-
             End If
 
 
-            If PictureBox1.InvokeRequired Then
+            If System.Threading.Interlocked.CompareExchange(frameBusy, 1, 0) <> 0 Then
+                Return
+            End If
 
-                PictureBox1.BeginInvoke(
-                    New Action(
-                        Sub()
+            Try
 
-                            Try
-
-                                If PictureBox1.Image IsNot Nothing Then
-
-                                    Dim oldImage As Image =
-                                        PictureBox1.Image
-
-                                    PictureBox1.Image = Nothing
-
-                                    oldImage.Dispose()
-
-                                End If
+                Dim frame As Bitmap =
+                    CType(eventArgs.Frame.Clone(), Bitmap)
 
 
-                                PictureBox1.Image = frame
+                If PictureBox1.InvokeRequired Then
 
-                            Catch
+                    PictureBox1.BeginInvoke(
+                        New Action(
+                            Sub()
 
-                                frame.Dispose()
+                                Try
 
-                            End Try
+                                    If PictureBox1.Image IsNot Nothing Then
 
-                        End Sub))
+                                        Dim oldImage As Image =
+                                            PictureBox1.Image
 
-            Else
+                                        PictureBox1.Image = Nothing
 
-                If PictureBox1.Image IsNot Nothing Then
+                                        oldImage.Dispose()
 
-                    Dim oldImage As Image =
-                        PictureBox1.Image
+                                    End If
 
-                    PictureBox1.Image = Nothing
 
-                    oldImage.Dispose()
+                                    PictureBox1.Image = frame
+
+                                Catch
+
+                                    frame.Dispose()
+
+                                Finally
+
+                                    System.Threading.Interlocked.Exchange(frameBusy, 0)
+
+                                End Try
+
+                            End Sub))
+
+                Else
+
+                    Try
+
+                        If PictureBox1.Image IsNot Nothing Then
+
+                            Dim oldImage As Image =
+                                PictureBox1.Image
+
+                            PictureBox1.Image = Nothing
+
+                            oldImage.Dispose()
+
+                        End If
+
+
+                        PictureBox1.Image = frame
+
+                    Finally
+
+                        System.Threading.Interlocked.Exchange(frameBusy, 0)
+
+                    End Try
 
                 End If
 
+            Catch
 
-                PictureBox1.Image = frame
+                System.Threading.Interlocked.Exchange(frameBusy, 0)
 
-            End If
+            End Try
 
         Catch
         End Try
@@ -771,13 +853,13 @@ Public Class LibraryCardss
 
             PictureBox2.Image = bmp
 
-            ' disable capture to prevent spamming until retake
+
             Try
                 btncapture.Enabled = False
             Catch
             End Try
 
-            ' enable retake
+
             Try
                 btnretake.Enabled = True
             Catch
@@ -814,12 +896,7 @@ Public Class LibraryCardss
 
             If Not isCameraRunning Then
 
-                Dim devices As FilterInfoCollection =
-                    New FilterInfoCollection(
-                        FilterCategory.VideoInputDevice)
-
-                If devices IsNot Nothing AndAlso
-                   devices.Count > 0 Then
+                If knownDeviceCount > 0 Then
 
                     userRequestedStart = True
                     StartCamera()
@@ -828,13 +905,12 @@ Public Class LibraryCardss
 
             End If
 
-            ' enable capture button on retake
+
             Try
                 btncapture.Enabled = True
             Catch
             End Try
 
-            ' ensure controls are updated
             SetCameraControlsEnabled(True)
 
         Catch ex As Exception
@@ -853,7 +929,7 @@ Public Class LibraryCardss
 
     Private Sub OpenChooseBorrower()
 
-        ' Always load students only
+
         Dim borrowerType As String = "Student"
 
         Using frm As New ChooseBrwr()
@@ -863,7 +939,7 @@ Public Class LibraryCardss
                 lbllink.Visible = True
 
                 lblrn.Text = If(String.IsNullOrWhiteSpace(frm.SelectedLRN), "..", frm.SelectedLRN)
-                ' store selected employee no for use when previewing identifier (not shown on student card)
+
                 selectedEmployeeNo = If(String.IsNullOrWhiteSpace(frm.SelectedEmployeeNo), "..", frm.SelectedEmployeeNo)
                 lbldepartment.Text = If(String.IsNullOrWhiteSpace(frm.SelectedDepartment), "..", frm.SelectedDepartment)
                 lblgrade.Text = If(String.IsNullOrWhiteSpace(frm.SelectedGrade), "..", frm.SelectedGrade)
@@ -874,7 +950,7 @@ Public Class LibraryCardss
                 If String.IsNullOrWhiteSpace(fullname) Then fullname = ".."
                 lblname.Text = fullname
 
-                ' show student fields
+
                 lblgrades.Visible = True
                 lblgrade.Visible = True
                 lblsection.Visible = True
@@ -898,7 +974,6 @@ Public Class LibraryCardss
 
         lbllink.Visible = False
 
-        ' combobox removed; select button will open ChooseBrwr for Students by default
 
 
         btncapture.Enabled = False
@@ -914,7 +989,7 @@ Public Class LibraryCardss
 
             watcherTimer = New Timer()
 
-            watcherTimer.Interval = 1000
+            watcherTimer.Interval = 2000
 
             AddHandler watcherTimer.Tick,
                 AddressOf WatcherTimer_Tick
@@ -929,30 +1004,8 @@ Public Class LibraryCardss
 
         Try
 
-            Dim devs As FilterInfoCollection =
-                New FilterInfoCollection(
-                    FilterCategory.VideoInputDevice)
 
-            Dim devCount As Integer = 0
-
-            If devs IsNot Nothing Then
-                devCount = devs.Count
-            End If
-
-
-            knownDeviceCount = devCount
-
-
-            If devCount = 0 Then
-
-
-                ShowNoDeviceForm()
-
-            Else
-
-                StartCamera()
-
-            End If
+            StartCamera()
 
         Catch
 

@@ -156,6 +156,8 @@ Module GlobalVarsModule
     End Sub
 
     Public Sub EnsureInboxTableExists()
+
+        If inboxTableEnsured Then Return
         Try
             Using con As New MySqlConnection(connectionString)
                 con.Open()
@@ -176,6 +178,7 @@ Module GlobalVarsModule
                 End Using
 
                 EnsureInboxColumns(con)
+                inboxTableEnsured = True
             End Using
         Catch ex As Exception
 
@@ -184,6 +187,8 @@ Module GlobalVarsModule
 
     Private Sub EnsureInboxColumns(con As MySqlConnection)
         Try
+
+            Dim smsColMissing As Boolean = Not ColumnExists(con, "inbox_tbl", "SmsSent")
 
             Dim requiredCols As New Dictionary(Of String, String) From {
                 {"TransactionReceipt", "VARCHAR(255)"},
@@ -196,7 +201,9 @@ Module GlobalVarsModule
                 {"SentAt", "DATETIME NULL"},
                 {"DueDate", "VARCHAR(255)"},
                 {"Date", "DATETIME NULL"},
-                {"NoticeType", "VARCHAR(20) NULL"}
+                {"NoticeType", "VARCHAR(20) NULL"},
+                {"SmsSent", "TINYINT(1) DEFAULT 0"},
+                {"SmsSentAt", "DATETIME NULL"}
             }
 
             For Each kvp In requiredCols
@@ -210,6 +217,16 @@ Module GlobalVarsModule
                     End Try
                 End If
             Next
+
+            ' Ang mga notice na na-email na bago pa magkaroon ng SMS ay minamarkahang tapos na para hindi sila ma-text nang sabay-sabay.
+            If smsColMissing Then
+                Try
+                    Using smsMig As New MySqlCommand("UPDATE `inbox_tbl` SET `SmsSent` = 1 WHERE `IsSent` = 1", con)
+                        smsMig.ExecuteNonQuery()
+                    End Using
+                Catch
+                End Try
+            End If
 
             ' Dati pang mga record (bago pa magkaroon ng NoticeType) ay puro OVERDUE notice lang.
             ' Minamarkahan sila para hindi ma-resend ang overdue notice sa mga dati nang na-notify.
@@ -1347,6 +1364,19 @@ Module GlobalVarsModule
         End Try
     End Sub
 
+    Private ReadOnly DueDateFormats() As String = {
+    "MMMM-dd-yyyy", "MMMM-d-yyyy", "MMMM dd, yyyy", "MMMM d, yyyy",
+    "yyyy-MM-dd", "MM/dd/yyyy", "M/d/yyyy", "MMMM-dd-yy"
+}
+
+    Private Function TryParseDueDate(raw As String, ByRef result As DateTime) As Boolean
+        If String.IsNullOrWhiteSpace(raw) Then Return False
+        Dim s As String = raw.Trim()
+        If DateTime.TryParseExact(s, DueDateFormats, Globalization.CultureInfo.InvariantCulture,
+                              Globalization.DateTimeStyles.None, result) Then Return True
+        Return DateTime.TryParse(s, Globalization.CultureInfo.InvariantCulture,
+                             Globalization.DateTimeStyles.None, result)
+    End Function
 
     Public Sub SendOverdueBorrowerNotifications()
 
@@ -1354,10 +1384,18 @@ Module GlobalVarsModule
             If OverdueProcessing Then
                 Return
             End If
+
+
+            If DateTime.Now < nextAllowedScan Then
+                Return
+            End If
+            LastScanTime = DateTime.Now
+
             OverdueProcessing = True
         End SyncLock
 
         Dim completed As Boolean = False
+        Dim hadFailure As Boolean = False
 
         Try
             EnsureInboxTableExists()
@@ -1366,27 +1404,39 @@ Module GlobalVarsModule
                 con.Open()
 
                 Dim candSql As String =
-                    "SELECT bw.TransactionReceipt, be.Email, bw.Name, bw.DueDate " &
-                    "FROM borrowing_tbl bw " &
-                    "JOIN borroweredit_tbl be ON (bw.LRN = be.LRN OR bw.EmployeeNo = be.EmployeeNo) " &
-                    "JOIN acession_tbl ac ON bw.AccessionID = ac.AccessionID " &
-                    "WHERE (ac.Status = 'borrowed' OR ac.Status = 'overdue')"
-
+                "SELECT bw.TransactionReceipt, COALESCE(be.Email, '') AS Email, bw.Name, bw.DueDate " &
+                "FROM borrowing_tbl bw " &
+                "LEFT JOIN borroweredit_tbl be " &
+                "  ON (bw.LRN IS NOT NULL AND bw.LRN = be.LRN) " &
+                "  OR (bw.EmployeeNo IS NOT NULL AND bw.EmployeeNo = be.EmployeeNo) " &
+                "WHERE bw.DueDate IS NOT NULL " &
+                "AND bw.TransactionReceipt IS NOT NULL AND bw.TransactionReceipt <> ''"
                 Dim candidates As New List(Of (receipt As String, email As String, name As String, dueStr As String))()
                 Using candCmd As New MySqlCommand(candSql, con)
                     Using rdrCand = candCmd.ExecuteReader()
+
                         While rdrCand.Read()
                             Dim tr As String = If(rdrCand("TransactionReceipt") Is DBNull.Value, "", rdrCand("TransactionReceipt").ToString())
                             Dim em As String = If(rdrCand("Email") Is DBNull.Value, "", rdrCand("Email").ToString())
                             Dim nm As String = If(rdrCand("Name") Is DBNull.Value, "", rdrCand("Name").ToString())
-                            Dim dd As String = If(rdrCand("DueDate") Is DBNull.Value, "", rdrCand("DueDate").ToString())
+
+                            Dim dd As String = ""
+                            Dim ddObj As Object = rdrCand("DueDate")
+                            If ddObj IsNot DBNull.Value Then
+                                If TypeOf ddObj Is DateTime Then
+                                    dd = CDate(ddObj).ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
+                                Else
+                                    dd = ddObj.ToString()
+                                End If
+                            End If
+
                             candidates.Add((tr, em, nm, dd))
                         End While
                         rdrCand.Close()
+
                     End Using
                 End Using
 
-                Dim dateFormats() As String = {"MMMM-dd-yyyy", "MMMM dd, yyyy", "yyyy-MM-dd", "MM/dd/yyyy", "M/d/yyyy", "MMMM-dd-yy"}
                 Dim handledKeys As New HashSet(Of String)()
 
                 For Each c In candidates
@@ -1395,17 +1445,7 @@ Module GlobalVarsModule
                         If String.IsNullOrWhiteSpace(c.receipt) Then Continue For
 
                         Dim dueDate As DateTime
-                        Dim parsed As Boolean = DateTime.TryParse(c.dueStr, dueDate)
-                        If Not parsed Then
-                            For Each fmt In dateFormats
-                                If DateTime.TryParseExact(c.dueStr, fmt, Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.None, dueDate) Then
-                                    parsed = True
-                                    Exit For
-                                End If
-                            Next
-                        End If
-
-                        If Not parsed Then Continue For
+                        If Not TryParseDueDate(c.dueStr, dueDate) Then Continue For
 
 
                         Dim noticeKind As String
@@ -1444,7 +1484,19 @@ Module GlobalVarsModule
                 Next
 
 
-                ' ===== Ipadala ang lahat ng hindi pa naipapadala =====
+                Try
+                    Using closeCmd As New MySqlCommand(
+                        "UPDATE inbox_tbl SET IsSent = 1, SmsSent = 1, SentAt = COALESCE(SentAt, NOW()) " &
+                        "WHERE (IsSent = 0 OR SmsSent = 0) " &
+                        "AND TransactionReceipt IS NOT NULL AND TransactionReceipt <> '' " &
+                        "AND TransactionReceipt NOT IN (SELECT TransactionReceipt FROM borrowing_tbl WHERE TransactionReceipt IS NOT NULL)", con)
+                        closeCmd.ExecuteNonQuery()
+                    End Using
+                Catch ex As Exception
+                    AppendLog("Close returned notices error: " & ex.Message)
+                End Try
+
+
                 Dim pending As New List(Of (id As Integer, receipt As String, email As String, fullname As String, body As String, dueDate As String, noticeKind As String))()
 
                 Dim selectSql As String =
@@ -1474,7 +1526,7 @@ Module GlobalVarsModule
                     Dim processedInboxIds As New ConcurrentBag(Of Integer)()
                     Dim tasks As New List(Of Task)()
 
-                    ' Isang email bawat tao bawat uri ng notice (Due Date at Overdue ay hiwalay)
+
                     For Each grp In pending.GroupBy(Function(p) p.email.Trim().ToLower() & "|" & p.noticeKind.ToUpper())
                         Dim items = grp.ToList()
                         Dim toEmail As String = items(0).email.Trim()
@@ -1556,14 +1608,26 @@ Module GlobalVarsModule
                         End Try
                     Next
 
+                    If processedInboxIds.ToArray().Distinct().Count() < pending.Count Then
+                        hadFailure = True
+                    End If
+
                 End If
+
+
+                Try
+                    ProcessSmsNotifications(con)
+                Catch ex As Exception
+                    AppendLog("SMS processing error: " & ex.Message)
+                End Try
             End Using
 
             completed = True
         Catch ex As Exception
+            hadFailure = True
             AppendLog("SendOverdueBorrowerNotifications error: " & ex.Message)
         Finally
-            ' Mamarkahan lang na tapos na ngayong araw kung walang error (para mag-retry kung nag-fail ang DB)
+
             If completed Then
                 Try
                     LastProcessedDate = Date.Today
@@ -1571,14 +1635,512 @@ Module GlobalVarsModule
                 End Try
             End If
             SyncLock OverdueEmailLock
+                If hadFailure Then
+                    consecutiveFailures = Math.Min(consecutiveFailures + 1, 6)
+                    Dim waitSec As Integer = Math.Min(300, 10 * CInt(Math.Pow(2, consecutiveFailures - 1)))
+                    nextAllowedScan = DateTime.Now.AddSeconds(waitSec)
+                Else
+                    consecutiveFailures = 0
+                    nextAllowedScan = DateTime.Now.AddSeconds(3)
+                End If
                 OverdueProcessing = False
             End SyncLock
         End Try
     End Sub
 
+
+    Private Class GsmSerial
+
+        Private Const GENERIC_READ As UInteger = &H80000000UI
+        Private Const GENERIC_WRITE As UInteger = &H40000000UI
+        Private Const OPEN_EXISTING As UInteger = 3UI
+        Private Const PURGE_RXCLEAR As UInteger = &H8UI
+
+        <System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)>
+        Private Structure DCB
+            Public DCBlength As UInteger
+            Public BaudRate As UInteger
+            Public Flags As UInteger
+            Public wReserved As UShort
+            Public XonLim As UShort
+            Public XoffLim As UShort
+            Public ByteSize As Byte
+            Public Parity As Byte
+            Public StopBits As Byte
+            Public XonChar As Byte
+            Public XoffChar As Byte
+            Public ErrorChar As Byte
+            Public EofChar As Byte
+            Public EvtChar As Byte
+            Public wReserved1 As UShort
+        End Structure
+
+        <System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)>
+        Private Structure COMMTIMEOUTS
+            Public ReadIntervalTimeout As UInteger
+            Public ReadTotalTimeoutMultiplier As UInteger
+            Public ReadTotalTimeoutConstant As UInteger
+            Public WriteTotalTimeoutMultiplier As UInteger
+            Public WriteTotalTimeoutConstant As UInteger
+        End Structure
+
+        Private Declare Unicode Function CreateFileW Lib "kernel32.dll" Alias "CreateFileW" (lpFileName As String, dwDesiredAccess As UInteger, dwShareMode As UInteger, lpSecurityAttributes As IntPtr, dwCreationDisposition As UInteger, dwFlagsAndAttributes As UInteger, hTemplateFile As IntPtr) As IntPtr
+        Private Declare Function GetCommState Lib "kernel32.dll" (hFile As IntPtr, ByRef lpDCB As DCB) As Boolean
+        Private Declare Function SetCommState Lib "kernel32.dll" (hFile As IntPtr, ByRef lpDCB As DCB) As Boolean
+        Private Declare Function SetCommTimeouts Lib "kernel32.dll" (hFile As IntPtr, ByRef lpCommTimeouts As COMMTIMEOUTS) As Boolean
+        Private Declare Function ReadFile Lib "kernel32.dll" (hFile As IntPtr, lpBuffer As Byte(), nNumberOfBytesToRead As UInteger, ByRef lpNumberOfBytesRead As UInteger, lpOverlapped As IntPtr) As Boolean
+        Private Declare Function WriteFile Lib "kernel32.dll" (hFile As IntPtr, lpBuffer As Byte(), nNumberOfBytesToWrite As UInteger, ByRef lpNumberOfBytesWritten As UInteger, lpOverlapped As IntPtr) As Boolean
+        Private Declare Function PurgeComm Lib "kernel32.dll" (hFile As IntPtr, dwFlags As UInteger) As Boolean
+        Private Declare Function CloseHandle Lib "kernel32.dll" (hObject As IntPtr) As Boolean
+
+        Private hPort As IntPtr = New IntPtr(-1)
+        Private ReadOnly portPath As String
+        Private ReadOnly baud As Integer
+
+        Public Sub New(portName As String, baudRate As Integer)
+            portPath = "\\.\" & portName.Trim()
+            baud = baudRate
+        End Sub
+
+        Public ReadOnly Property IsOpen As Boolean
+            Get
+                Return hPort.ToInt64() <> -1
+            End Get
+        End Property
+
+        Public Sub Open()
+            Dim h As IntPtr = CreateFileW(portPath, GENERIC_READ Or GENERIC_WRITE, 0UI, IntPtr.Zero, OPEN_EXISTING, 0UI, IntPtr.Zero)
+            If h.ToInt64() = -1 Then
+                Throw New IOException("Cannot open " & portPath & " (error " & System.Runtime.InteropServices.Marshal.GetLastWin32Error() & ")")
+            End If
+
+            Try
+                Dim d As New DCB()
+                d.DCBlength = CUInt(System.Runtime.InteropServices.Marshal.SizeOf(GetType(DCB)))
+                If Not GetCommState(h, d) Then Throw New IOException("GetCommState failed on " & portPath)
+
+                d.BaudRate = CUInt(baud)
+                d.ByteSize = 8
+                d.Parity = 0
+                d.StopBits = 0
+                d.Flags = &H1011UI
+                If Not SetCommState(h, d) Then Throw New IOException("SetCommState failed on " & portPath)
+
+                Dim t As New COMMTIMEOUTS()
+                t.ReadIntervalTimeout = &HFFFFFFFFUI
+                t.ReadTotalTimeoutMultiplier = 0UI
+                t.ReadTotalTimeoutConstant = 0UI
+                t.WriteTotalTimeoutMultiplier = 0UI
+                t.WriteTotalTimeoutConstant = 3000UI
+                If Not SetCommTimeouts(h, t) Then Throw New IOException("SetCommTimeouts failed on " & portPath)
+            Catch
+                CloseHandle(h)
+                Throw
+            End Try
+
+            hPort = h
+        End Sub
+
+        Public Function ReadExisting() As String
+            If Not IsOpen Then Return ""
+            Dim buf(4095) As Byte
+            Dim n As UInteger = 0UI
+            If Not ReadFile(hPort, buf, CUInt(buf.Length), n, IntPtr.Zero) Then Return ""
+            If n = 0UI Then Return ""
+            Return System.Text.Encoding.ASCII.GetString(buf, 0, CInt(n))
+        End Function
+
+        Public Sub Write(text As String)
+            If Not IsOpen Then Throw New IOException("Port is not open")
+            Dim data As Byte() = System.Text.Encoding.ASCII.GetBytes(text)
+            Dim written As UInteger = 0UI
+            If Not WriteFile(hPort, data, CUInt(data.Length), written, IntPtr.Zero) OrElse written <> CUInt(data.Length) Then
+                Throw New IOException("Write failed on " & portPath)
+            End If
+        End Sub
+
+        Public Sub DiscardInBuffer()
+            If IsOpen Then PurgeComm(hPort, PURGE_RXCLEAR)
+        End Sub
+
+        Public Sub Close()
+            If IsOpen Then
+                CloseHandle(hPort)
+                hPort = New IntPtr(-1)
+            End If
+        End Sub
+
+    End Class
+
+
+    Private Function GetAvailableComPorts() As List(Of String)
+        Dim res As New List(Of String)()
+        Try
+            Using key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("HARDWARE\DEVICEMAP\SERIALCOMM")
+                If key IsNot Nothing Then
+                    For Each n In key.GetValueNames()
+                        Dim v As String = TryCast(key.GetValue(n), String)
+                        If Not String.IsNullOrWhiteSpace(v) AndAlso Not res.Contains(v, StringComparer.OrdinalIgnoreCase) Then
+                            res.Add(v)
+                        End If
+                    Next
+                End If
+            End Using
+        Catch
+        End Try
+        Return res
+    End Function
+
+
+    Private Function GetSmsPhoneSources(con As MySqlConnection) As List(Of (tbl As String, col As String))
+        If smsPhoneSources IsNot Nothing Then Return smsPhoneSources
+
+        Dim found As New List(Of (tbl As String, col As String))()
+        Try
+            Dim sql As String =
+                "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS " &
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('borrower_tbl', 'borroweredit_tbl') " &
+                "AND (COLUMN_NAME LIKE '%contact%' OR COLUMN_NAME LIKE '%phone%' OR COLUMN_NAME LIKE '%mobile%' OR COLUMN_NAME LIKE '%cell%') " &
+                "ORDER BY FIELD(TABLE_NAME, 'borrower_tbl', 'borroweredit_tbl'), ORDINAL_POSITION"
+            Using cmd As New MySqlCommand(sql, con)
+                Using rdr = cmd.ExecuteReader()
+                    While rdr.Read()
+                        found.Add((rdr("TABLE_NAME").ToString(), rdr("COLUMN_NAME").ToString()))
+                    End While
+                    rdr.Close()
+                End Using
+            End Using
+        Catch ex As Exception
+            AppendLog("SMS phone column detection error: " & ex.Message)
+        End Try
+
+        If found.Count = 0 Then
+            AppendLog("SMS: walang nakitang phone/contact column sa borrower_tbl o borroweredit_tbl.")
+            Return found
+        End If
+
+        smsPhoneSources = found
+        AppendLog("SMS phone source: " & String.Join(", ", found.Select(Function(f) f.tbl & "." & f.col)))
+        Return found
+    End Function
+
+
+    Private Function LookupBorrowerPhone(con As MySqlConnection, lrn As String, empNo As String) As String
+        Dim sources = GetSmsPhoneSources(con)
+        If sources.Count = 0 Then Return ""
+
+        Dim keyCol As String
+        Dim keyVal As String
+        If Not String.IsNullOrWhiteSpace(lrn) Then
+            keyCol = "LRN"
+            keyVal = lrn
+        ElseIf Not String.IsNullOrWhiteSpace(empNo) Then
+            keyCol = "EmployeeNo"
+            keyVal = empNo
+        Else
+            Return ""
+        End If
+
+        For Each src In sources
+            Try
+                Using cmd As New MySqlCommand($"SELECT `{src.col}` FROM `{src.tbl}` WHERE `{keyCol}` = @k LIMIT 1", con)
+                    cmd.Parameters.AddWithValue("@k", keyVal)
+                    Dim obj = cmd.ExecuteScalar()
+                    If obj IsNot Nothing AndAlso obj IsNot DBNull.Value Then
+                        Dim num As String = NormalizePhoneNumber(obj.ToString())
+                        If num <> "" Then Return num
+                    End If
+                End Using
+            Catch
+            End Try
+        Next
+        Return ""
+    End Function
+
+
+    Public Function NormalizePhoneNumber(raw As String) As String
+        If String.IsNullOrWhiteSpace(raw) Then Return ""
+
+        Dim trimmed As String = raw.Trim()
+        Dim digits As New System.Text.StringBuilder()
+        For Each ch As Char In trimmed
+            If Char.IsDigit(ch) Then digits.Append(ch)
+        Next
+        Dim d As String = digits.ToString()
+
+        If d.StartsWith("63") AndAlso d.Length = 12 Then Return "+" & d
+        If d.StartsWith("09") AndAlso d.Length = 11 Then Return "+63" & d.Substring(1)
+        If d.StartsWith("9") AndAlso d.Length = 10 Then Return "+63" & d
+        If trimmed.StartsWith("+") AndAlso d.Length >= 10 AndAlso d.Length <= 15 Then Return "+" & d
+        Return ""
+    End Function
+
+    Private Function SmsReadUntil(port As GsmSerial, tokens() As String, timeoutMs As Integer) As String
+        Dim sb As New System.Text.StringBuilder()
+        Dim sw As Stopwatch = Stopwatch.StartNew()
+        While sw.ElapsedMilliseconds < timeoutMs
+            Try
+                Dim chunk As String = port.ReadExisting()
+                If chunk.Length > 0 Then
+                    sb.Append(chunk)
+                    Dim cur As String = sb.ToString()
+                    For Each tk In tokens
+                        If cur.Contains(tk) Then Return cur
+                    Next
+                End If
+            Catch
+            End Try
+            System.Threading.Thread.Sleep(50)
+        End While
+        Return sb.ToString()
+    End Function
+
+    Private Function SmsCommand(port As GsmSerial, cmd As String, timeoutMs As Integer) As String
+        Try
+            port.DiscardInBuffer()
+        Catch
+        End Try
+        port.Write(cmd & vbCr)
+        Return SmsReadUntil(port, New String() {"OK", "ERROR"}, timeoutMs)
+    End Function
+
+    Private Function NewSmsPort(portName As String, baud As Integer) As GsmSerial
+        Return New GsmSerial(portName, baud)
+    End Function
+
+
+    Private Function DetectGsmModem() As Boolean
+        Dim ports As New List(Of String)()
+        Try
+            Dim prefFile As String = Path.Combine(Application.StartupPath, "sms_port.txt")
+            If File.Exists(prefFile) Then
+                Dim pref As String = File.ReadAllText(prefFile).Trim()
+                If pref <> "" Then ports.Add(pref)
+            End If
+        Catch
+        End Try
+        Try
+            For Each pn In GetAvailableComPorts()
+                If Not ports.Contains(pn, StringComparer.OrdinalIgnoreCase) Then ports.Add(pn)
+            Next
+        Catch
+        End Try
+
+        For Each pn In ports
+            For Each baud As Integer In New Integer() {115200, 9600}
+                Dim p As GsmSerial = Nothing
+                Try
+                    p = NewSmsPort(pn, baud)
+                    p.Open()
+                    Dim r As String = SmsCommand(p, "AT", 1500)
+                    If r.Contains("OK") Then
+                        Dim sim As String = SmsCommand(p, "AT+CPIN?", 3000)
+                        If sim.Contains("READY") Then
+                            smsPortName = pn
+                            smsBaudRate = baud
+                            AppendLog($"GSM modem found on {pn} @ {baud}")
+                            Return True
+                        Else
+                            AppendLog($"GSM modem on {pn} responded but SIM is not ready: {sim.Trim()}")
+                        End If
+                        Exit For
+                    End If
+                Catch
+                Finally
+                    Try
+                        If p IsNot Nothing Then p.Close()
+                    Catch
+                    End Try
+                End Try
+            Next
+        Next
+        Return False
+    End Function
+
+
+    Public Function SendSmsViaGsm(phoneNumber As String, message As String) As Boolean
+        Dim num As String = NormalizePhoneNumber(phoneNumber)
+        If num = "" Then
+            AppendLog("SMS skipped, invalid phone number: " & phoneNumber)
+            Return False
+        End If
+        If String.IsNullOrWhiteSpace(message) Then Return False
+
+        Dim clean As New System.Text.StringBuilder()
+        For Each ch As Char In message
+            If AscW(ch) >= 32 AndAlso AscW(ch) <= 126 Then clean.Append(ch) Else clean.Append(" "c)
+        Next
+        Dim text As String = clean.ToString()
+        If text.Length > 160 Then text = text.Substring(0, 160)
+
+        SyncLock smsLock
+            If String.IsNullOrEmpty(smsPortName) Then
+                If DateTime.Now < smsNextDetectTime Then Return False
+                If Not DetectGsmModem() Then
+                    smsNextDetectTime = DateTime.Now.AddMinutes(5)
+                    AppendLog("GSM modem not found (o hindi ready ang SIM). Magre-retry after 5 minutes.")
+                    Return False
+                End If
+            End If
+
+            Dim port As GsmSerial = Nothing
+            Try
+                port = NewSmsPort(smsPortName, smsBaudRate)
+                port.Open()
+
+                Dim r As String = SmsCommand(port, "AT", 2000)
+                If Not r.Contains("OK") Then Throw New Exception("Modem not responding: " & r.Trim())
+
+                r = SmsCommand(port, "AT+CMGF=1", 3000)
+                If Not r.Contains("OK") Then Throw New Exception("Cannot set text mode: " & r.Trim())
+
+                SmsCommand(port, "AT+CSCS=""GSM""", 3000)
+
+                port.DiscardInBuffer()
+                port.Write("AT+CMGS=""" & num & """" & vbCr)
+                r = SmsReadUntil(port, New String() {">", "ERROR"}, 8000)
+                If Not r.Contains(">") Then Throw New Exception("No prompt from modem: " & r.Trim())
+
+                port.Write(text & Chr(26))
+                r = SmsReadUntil(port, New String() {"+CMGS:", "ERROR"}, 60000)
+                If r.Contains("+CMGS:") AndAlso Not r.Contains("ERROR") Then
+                    AppendLog("SMS sent to " & num)
+                    Return True
+                End If
+
+                Throw New Exception("Send failed: " & r.Trim())
+            Catch ex As Exception
+                AppendLog("GSM SMS error to " & num & ": " & ex.Message)
+                smsPortName = ""
+                smsNextDetectTime = DateTime.Now.AddMinutes(1)
+                Return False
+            Finally
+                Try
+                    If port IsNot Nothing Then port.Close()
+                Catch
+                End Try
+            End Try
+        End SyncLock
+    End Function
+
+    Private Sub ProcessSmsNotifications(con As MySqlConnection)
+
+        Dim pendingSms As New List(Of (id As Integer, receipt As String, fullname As String, dueDate As String, noticeKind As String))()
+
+        Dim selSql As String =
+            "SELECT ID, TransactionReceipt, FullName, DueDate, COALESCE(NoticeType, 'OVERDUE') AS NoticeKind " &
+            "FROM inbox_tbl WHERE SmsSent = 0 AND TransactionReceipt IS NOT NULL AND TransactionReceipt <> '' ORDER BY CreatedAt"
+
+        Using selCmd As New MySqlCommand(selSql, con)
+            Using rdr = selCmd.ExecuteReader()
+                While rdr.Read()
+                    pendingSms.Add((
+                        Convert.ToInt32(rdr("ID")),
+                        rdr("TransactionReceipt").ToString(),
+                        If(rdr("FullName") Is DBNull.Value, "", rdr("FullName").ToString()),
+                        If(rdr("DueDate") Is DBNull.Value, "", rdr("DueDate").ToString()),
+                        rdr("NoticeKind").ToString()))
+                End While
+                rdr.Close()
+            End Using
+        End Using
+
+        If pendingSms.Count = 0 Then Return
+
+        Dim toSend As New List(Of (id As Integer, phone As String, name As String, dueDate As String, kind As String))()
+        Dim skipIds As New List(Of Integer)()
+
+        For Each p In pendingSms
+            Dim lrn As String = ""
+            Dim emp As String = ""
+            Dim stillBorrowed As Boolean = False
+
+            Using c1 As New MySqlCommand("SELECT LRN, EmployeeNo FROM borrowing_tbl WHERE TransactionReceipt = @tr LIMIT 1", con)
+                c1.Parameters.AddWithValue("@tr", p.receipt)
+                Using r1 = c1.ExecuteReader()
+                    If r1.Read() Then
+                        stillBorrowed = True
+                        lrn = If(r1("LRN") Is DBNull.Value, "", r1("LRN").ToString())
+                        emp = If(r1("EmployeeNo") Is DBNull.Value, "", r1("EmployeeNo").ToString())
+                    End If
+                    r1.Close()
+                End Using
+            End Using
+
+
+            If Not stillBorrowed Then
+                skipIds.Add(p.id)
+                Continue For
+            End If
+
+            Dim phone As String = LookupBorrowerPhone(con, lrn, emp)
+            If phone = "" Then
+                If smsNoPhoneLogged.Add(p.receipt) Then
+                    AppendLog("SMS skipped (walang valid phone number): " & p.fullname & " / " & p.receipt)
+                End If
+                Continue For
+            End If
+
+            toSend.Add((p.id, phone, p.fullname, p.dueDate, p.noticeKind))
+        Next
+
+        For Each sid In skipIds
+            Try
+                Using skipCmd As New MySqlCommand("UPDATE inbox_tbl SET SmsSent = 1 WHERE ID = @id", con)
+                    skipCmd.Parameters.AddWithValue("@id", sid)
+                    skipCmd.ExecuteNonQuery()
+                End Using
+            Catch
+            End Try
+        Next
+
+        If toSend.Count = 0 Then Return
+
+
+        For Each grp In toSend.GroupBy(Function(t) t.phone & "|" & t.kind.ToUpper())
+            Dim items = grp.ToList()
+            Dim isDueNotice As Boolean = items(0).kind.Equals(NOTICE_DUE, StringComparison.OrdinalIgnoreCase)
+
+            Dim nm As String = If(String.IsNullOrWhiteSpace(items(0).name), "Borrower", items(0).name.Trim())
+            If nm.Length > 30 Then nm = nm.Substring(0, 30)
+
+            Dim dueTxt As String = items.Select(Function(i) i.dueDate).
+                                         Where(Function(x) Not String.IsNullOrWhiteSpace(x)).
+                                         OrderBy(Function(x) x).FirstOrDefault()
+            If String.IsNullOrWhiteSpace(dueTxt) Then dueTxt = Date.Today.ToString("yyyy-MM-dd")
+
+            Dim msg As String
+            If isDueNotice Then
+                msg = $"MDA-LMS: Hi {nm}, your borrowed book(s) are due today ({dueTxt}). Please return them today to avoid penalties."
+            Else
+                msg = $"MDA-LMS: Hi {nm}, your borrowed book(s) are overdue since {dueTxt}. Please return them immediately to avoid penalties."
+            End If
+
+            If SendSmsViaGsm(items(0).phone, msg) Then
+                For Each it In items
+                    Try
+                        Using updCmd As New MySqlCommand("UPDATE inbox_tbl SET SmsSent = 1, SmsSentAt = NOW() WHERE ID = @id", con)
+                            updCmd.Parameters.AddWithValue("@id", it.id)
+                            updCmd.ExecuteNonQuery()
+                        End Using
+                    Catch ex As Exception
+                        AppendLog("Failed to mark SMS sent for ID " & it.id & ": " & ex.Message)
+                    End Try
+                Next
+            Else
+
+                Exit For
+            End If
+        Next
+    End Sub
+
     Private Sub dailyOverdueTimer_Tick(sender As Object, e As EventArgs) Handles dailyOverdueTimer.Tick
         Try
-            If LastProcessedDate < Date.Today Then
+
+            Dim needSmsRetry As Boolean = (DateTime.Now - lastSmsRetryCheck).TotalMinutes >= 5
+            If needSmsRetry Then lastSmsRetryCheck = DateTime.Now
+
+            If LastProcessedDate < Date.Today OrElse needSmsRetry Then
 
                 Task.Run(Sub()
                              Try
@@ -1595,7 +2157,8 @@ Module GlobalVarsModule
         Try
 
             Using con As New MySqlConnection(connectionString)
-                Dim sql As String = "SELECT COUNT(*) FROM inbox_tbl WHERE IsSent = 0"
+
+                Dim sql As String = "SELECT COUNT(*) FROM inbox_tbl WHERE IsSent = 0 AND Email IS NOT NULL AND TRIM(Email) <> ''"
                 Using cmd As New MySqlCommand(sql, con)
                     Try
                         con.Open()
@@ -1654,6 +2217,7 @@ Module GlobalVarsModule
 
             Using smtp As New SmtpClient("smtp.gmail.com", 587)
                 smtp.EnableSsl = True
+                smtp.Timeout = 20000
                 smtp.Credentials = New NetworkCredential(fromEmail, appPassword)
                 smtp.Send(mail)
             End Using
@@ -1696,7 +2260,7 @@ Module GlobalVarsModule
                 End If
 
 
-                ' Do not rebind controls while the user is interacting with the form.
+
                 If IsUserEditingForm(cb) Then
                     Continue For
                 End If
@@ -1752,6 +2316,20 @@ Module GlobalVarsModule
     Public LastProcessedDate As Date = Date.MinValue
     Private OverdueEmailLock As New Object()
     Private OverdueProcessing As Boolean = False
+    Private LastScanTime As DateTime = DateTime.MinValue
+    Private nextAllowedScan As DateTime = DateTime.MinValue
+    Private consecutiveFailures As Integer = 0
+    Private lastSmsRetryCheck As DateTime = DateTime.MinValue
+    Private inboxTableEnsured As Boolean = False
+
+    ' GSM modem SMS
+    Private ReadOnly smsLock As New Object()
+    Private smsPortName As String = ""
+    Private smsBaudRate As Integer = 115200
+    Private smsNextDetectTime As DateTime = DateTime.MinValue
+    Private smsPhoneSources As List(Of (tbl As String, col As String)) = Nothing
+    Private ReadOnly smsNoPhoneLogged As New HashSet(Of String)()
+
     Private WithEvents dailyOverdueTimer As New Timer() With {.Interval = 60 * 1000}
     Private WithEvents inboxCheckTimer As New Timer() With {.Interval = 1000}
     Public inboxCache As DataTable = Nothing

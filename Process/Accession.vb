@@ -7,8 +7,26 @@ Public Class Accession
 
     Private ReadOnly connectionString As String = GlobalVarsModule.connectionString
 
+    Private isEditMode As Boolean = False
+    Private editID As Integer = 0
+    Private oldShelf As String = ""
+    Private oldDonor As String = ""
+    Private oldStatus As String = ""
+    Private oldValueString As String = ""
+
+    Private ReadOnly EditIcon As String = ChrW(&HD83D) & ChrW(&HDD89)
+    Private ReadOnly DeleteIcon As String = ChrW(&HD83D) & ChrW(&HDDD1)
 
     Public Sub clearlahat()
+
+        GlobalVarsModule.ResumeAutoRefresh(DataGridView1)
+
+        isEditMode = False
+        editID = 0
+        oldShelf = ""
+        oldDonor = ""
+        oldStatus = ""
+        oldValueString = ""
 
         txtbarcodes.Text = ""
         txtisbn.Text = ""
@@ -257,6 +275,415 @@ Public Class Accession
         End Using
 
     End Sub
+
+
+    Private Sub ApplyActionColumns()
+        Try
+            If DataGridView1.Columns.Count = 0 Then Exit Sub
+
+            EnsureButtonColumn("Edit", EditIcon)
+            EnsureButtonColumn("Delete", DeleteIcon)
+
+            Dim lastIndex As Integer = DataGridView1.Columns.Count - 1
+            DataGridView1.Columns("Edit").DisplayIndex = lastIndex - 1
+            DataGridView1.Columns("Delete").DisplayIndex = lastIndex
+
+            DataGridView1.Columns("Edit").Visible = True
+            DataGridView1.Columns("Delete").Visible = True
+
+        Catch
+        End Try
+    End Sub
+
+    Private Sub EnsureButtonColumn(colName As String, icon As String)
+
+        Dim col As DataGridViewButtonColumn
+
+        If DataGridView1.Columns.Contains(colName) Then
+            col = TryCast(DataGridView1.Columns(colName), DataGridViewButtonColumn)
+            If col Is Nothing Then Exit Sub
+        Else
+            col = New DataGridViewButtonColumn()
+            col.Name = colName
+            col.HeaderText = colName
+            DataGridView1.Columns.Add(col)
+        End If
+
+        col.Text = icon
+        col.UseColumnTextForButtonValue = True
+        col.FlatStyle = FlatStyle.Standard
+        col.SortMode = DataGridViewColumnSortMode.NotSortable
+        col.AutoSizeMode = DataGridViewAutoSizeColumnMode.None
+        col.Width = 55
+        col.Resizable = DataGridViewTriState.False
+        col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter
+
+        If col.DefaultCellStyle.Font Is Nothing OrElse col.DefaultCellStyle.Font.Name <> "Segoe UI Emoji" Then
+            col.DefaultCellStyle.Font = New Font("Segoe UI Emoji", 9)
+        End If
+
+    End Sub
+
+    Private Sub DataGridView1_DataBindingComplete(sender As Object, e As DataGridViewBindingCompleteEventArgs) Handles DataGridView1.DataBindingComplete
+        ApplyActionColumns()
+    End Sub
+
+    Private Sub DataGridView1_CellContentClick(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellContentClick
+
+        If e.RowIndex < 0 Then Exit Sub
+
+        Dim row As DataGridViewRow = DataGridView1.Rows(e.RowIndex)
+        Dim colName As String = DataGridView1.Columns(e.ColumnIndex).Name
+
+        If colName = "Edit" Then
+
+            If CheckBox1.Checked Then
+                MessageBox.Show("Please uncheck 'Select Reserve Copies' to edit records.", "Action Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim currentStatus As String = row.Cells("Status").Value.ToString().Trim()
+            Dim statsskie As New List(Of String) From {"Pending", "Lost", "Damage", "Damaged", "Borrowed"}
+
+            If statsskie.Contains(currentStatus, StringComparer.OrdinalIgnoreCase) Then
+                MessageBox.Show($"Cannot edit this accession record. The current status is '{currentStatus}'.", "Editing Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            GlobalVarsModule.PauseAutoRefresh(DataGridView1)
+
+            editID = CInt(row.Cells("ID").Value)
+
+            oldShelf = row.Cells("Shelf").Value.ToString().Trim()
+            oldDonor = row.Cells("Donor").Value.ToString().Trim()
+            oldStatus = currentStatus
+
+            oldValueString = $"Shelf: {oldShelf}; Donor: {oldDonor}; Status: {oldStatus}"
+
+            txtaccessionid.Text = row.Cells("AccessionID").Value.ToString()
+            txtbooktitle.Text = row.Cells("BookTitle").Value.ToString()
+            txtisbn.Text = row.Cells("ISBN").Value.ToString()
+            txtbarcodes.Text = row.Cells("Barcode").Value.ToString()
+            txtsuppliername.Text = row.Cells("SupplierName").Value.ToString()
+            txttransactionno.Text = row.Cells("TransactionNo").Value.ToString()
+            txtdonor.Text = row.Cells("Donor").Value.ToString()
+
+            cbshelf.SelectedIndex = cbshelf.FindStringExact(oldShelf)
+
+            If currentStatus.Equals("For In-Library Use Only", StringComparison.OrdinalIgnoreCase) Then
+                rbforlibraryonly.Checked = True
+            Else
+                rbborrowable.Checked = True
+            End If
+
+            isEditMode = True
+
+            DataGridView1.ClearSelection()
+            row.Selected = True
+
+            txtdonor.Focus()
+
+        ElseIf colName = "Delete" Then
+
+            If CheckBox1.Checked Then
+                MessageBox.Show("Please uncheck 'Select Reserve Copies' to delete records.", "Action Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim ID As Integer = CInt(row.Cells("ID").Value)
+            Dim accID As String = row.Cells("AccessionID").Value.ToString().Trim()
+            Dim transNo As String = row.Cells("TransactionNo").Value.ToString().Trim()
+            Dim bookTitle As String = row.Cells("BookTitle").Value.ToString().Trim()
+            Dim currentStatus As String = row.Cells("Status").Value.ToString().Trim()
+
+            Dim statsskie As New List(Of String) From {"Pending", "Lost", "Damage", "Damaged", "Borrowed"}
+
+            If statsskie.Contains(currentStatus, StringComparer.OrdinalIgnoreCase) Then
+                MessageBox.Show($"Cannot delete Accession ID '{accID}'. The current status is '{currentStatus}'.", "Delete Blocked", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim dialogResult As DialogResult = MessageBox.Show(
+                $"Are you sure you want to delete Accession ID '{accID}'?",
+                "Confirm Delete",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning)
+
+            If dialogResult = DialogResult.Yes Then
+
+                Dim con As New MySqlConnection(connectionString)
+                Dim transaction As MySqlTransaction = Nothing
+
+                Try
+                    con.Open()
+                    transaction = con.BeginTransaction()
+
+                    Using chk As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE AccessionID = @accessionID", con, transaction)
+                        chk.Parameters.AddWithValue("@accessionID", accID)
+                        If Convert.ToInt32(chk.ExecuteScalar()) > 0 Then
+                            MessageBox.Show("Cannot delete this accession record. It is currently being borrowed.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                            transaction.Rollback()
+                            Return
+                        End If
+                    End Using
+
+                    Using delAcc As New MySqlCommand("DELETE FROM `acession_tbl` WHERE `ID` = @id", con, transaction)
+                        delAcc.Parameters.AddWithValue("@id", ID)
+                        delAcc.ExecuteNonQuery()
+                    End Using
+
+                    Using delAvail As New MySqlCommand("DELETE FROM `available_tbl` WHERE AccessionID = @accessionID", con, transaction)
+                        delAvail.Parameters.AddWithValue("@accessionID", accID)
+                        delAvail.ExecuteNonQuery()
+                    End Using
+
+                    transaction.Commit()
+
+                    GlobalVarsModule.LogAudit(
+                        actionType:="DELETE",
+                        formName:="ACCESSION FORM",
+                        description:=$"Deleted Accession ID {accID}. Title: {bookTitle}",
+                        recordID:=accID,
+                        oldValue:=$"TransactionNo: {transNo}; AccessionID: {accID}; Status: {currentStatus}",
+                        newValue:="N/A (Deleted)"
+                    )
+
+                    For Each form In Application.OpenForms
+                        If TypeOf form Is AuditTrail Then
+                            DirectCast(form, AuditTrail).refreshaudit()
+                        End If
+                    Next
+
+                    For Each form In Application.OpenForms
+                        If TypeOf form Is AvailableBooks Then
+                            Dim avail = DirectCast(form, AvailableBooks)
+                            avail.refreshavail()
+                            avail.counts()
+                        End If
+                    Next
+
+                    For Each form In Application.OpenForms
+                        If TypeOf form Is TransactionNumber Then
+                            Dim load = DirectCast(form, TransactionNumber)
+                            load.LoadTransactions()
+                        End If
+                    Next
+
+                    MessageBox.Show("Accession record deleted successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+                    UpdateSingleTransactionQuantity(transNo, bookTitle)
+                    clearlahat()
+                    RefreshAccessionData()
+                    rbborrowable.Checked = True
+
+                Catch ex As Exception
+                    If transaction IsNot Nothing Then
+                        Try
+                            transaction.Rollback()
+                        Catch rollEx As Exception
+                        End Try
+                    End If
+                    MessageBox.Show("Error deleting record: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Finally
+                    If con.State = ConnectionState.Open Then
+                        con.Close()
+                    End If
+                End Try
+
+            End If
+
+        End If
+
+    End Sub
+
+
+    Private Sub UpdateAccessionRecord()
+
+        If cbshelf.SelectedIndex = -1 Then
+            MessageBox.Show("Please fill all required fields.", "Required Fields", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        Dim newStatusValue As String = ""
+        Dim newAvailable As Boolean = rbborrowable.Checked
+
+        If newAvailable Then
+            newStatusValue = "Available"
+        ElseIf rbforlibraryonly.Checked Then
+            newStatusValue = "For In-Library Use Only"
+        Else
+            MsgBox("Please select a Book Status.", vbExclamation, "Missing Information")
+            Return
+        End If
+
+        Dim accID As String = txtaccessionid.Text.Trim()
+        Dim transNo As String = txttransactionno.Text.Trim()
+        Dim bookTitle As String = txtbooktitle.Text.Trim()
+
+        Dim con As New MySqlConnection(connectionString)
+        Dim transaction As MySqlTransaction = Nothing
+
+        Try
+            con.Open()
+            transaction = con.BeginTransaction()
+
+            Using chk As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE AccessionID = @accessionID", con, transaction)
+                chk.Parameters.AddWithValue("@accessionID", accID)
+                If Convert.ToInt32(chk.ExecuteScalar()) > 0 Then
+                    MessageBox.Show("Cannot modify this accession record. It is currently being borrowed.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    transaction.Rollback()
+                    Return
+                End If
+            End Using
+
+            Dim copies As New DataTable()
+            Using selCmd As New MySqlCommand("SELECT ID, AccessionID, ISBN, Barcode, Status FROM `acession_tbl` WHERE TransactionNo = @TransactionNo AND BookTitle = @BookTitle", con, transaction)
+                selCmd.Parameters.AddWithValue("@TransactionNo", transNo)
+                selCmd.Parameters.AddWithValue("@BookTitle", bookTitle)
+                Using da As New MySqlDataAdapter(selCmd)
+                    da.Fill(copies)
+                End Using
+            End Using
+
+            Dim updatedCount As Integer = 0
+
+            For Each copyRow As DataRow In copies.Rows
+
+                Dim copyID As Integer = Convert.ToInt32(copyRow("ID"))
+                Dim copyAccID As String = copyRow("AccessionID").ToString().Trim()
+                Dim copyStatus As String = copyRow("Status").ToString().Trim()
+
+                Dim copyOldAvailable As Boolean = copyStatus.Equals("Available", StringComparison.OrdinalIgnoreCase)
+                Dim canChangeStatus As Boolean = copyOldAvailable OrElse copyStatus.Equals("For In-Library Use Only", StringComparison.OrdinalIgnoreCase)
+
+                If canChangeStatus Then
+                    Using chkCopy As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE AccessionID = @accessionID", con, transaction)
+                        chkCopy.Parameters.AddWithValue("@accessionID", copyAccID)
+                        If Convert.ToInt32(chkCopy.ExecuteScalar()) > 0 Then
+                            canChangeStatus = False
+                        End If
+                    End Using
+                End If
+
+                If canChangeStatus Then
+
+                    Using updCmd As New MySqlCommand("UPDATE `acession_tbl` SET `Shelf` = @Shelf, `Donor` = @Donor, `Status` = @Status WHERE `ID` = @ID", con, transaction)
+                        updCmd.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+                        updCmd.Parameters.AddWithValue("@Donor", txtdonor.Text)
+                        updCmd.Parameters.AddWithValue("@Status", newStatusValue)
+                        updCmd.Parameters.AddWithValue("@ID", copyID)
+                        updCmd.ExecuteNonQuery()
+                    End Using
+
+                    If copyOldAvailable AndAlso Not newAvailable Then
+
+                        Using delCmd As New MySqlCommand("DELETE FROM `available_tbl` WHERE AccessionID = @AccessionID", con, transaction)
+                            delCmd.Parameters.AddWithValue("@AccessionID", copyAccID)
+                            delCmd.ExecuteNonQuery()
+                        End Using
+
+                    ElseIf (Not copyOldAvailable) AndAlso newAvailable Then
+
+                        Using insCmd As New MySqlCommand("INSERT INTO available_tbl (`ID`, `ISBN`, `Barcode`, `AccessionID`, `BookTitle`, `Shelf`, `Status`) VALUES (NULL, @ISBN, @Barcode, @AccessionID, @BookTitle, @Shelf, @Status)", con, transaction)
+                            insCmd.Parameters.AddWithValue("@ISBN", copyRow("ISBN"))
+                            insCmd.Parameters.AddWithValue("@Barcode", copyRow("Barcode"))
+                            insCmd.Parameters.AddWithValue("@AccessionID", copyAccID)
+                            insCmd.Parameters.AddWithValue("@BookTitle", bookTitle)
+                            insCmd.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+                            insCmd.Parameters.AddWithValue("@Status", newStatusValue)
+                            insCmd.ExecuteNonQuery()
+                        End Using
+
+                    ElseIf copyOldAvailable AndAlso newAvailable Then
+
+                        Using updAvail As New MySqlCommand("UPDATE `available_tbl` SET Shelf = @Shelf, Status = @Status WHERE AccessionID = @AccessionID", con, transaction)
+                            updAvail.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+                            updAvail.Parameters.AddWithValue("@Status", newStatusValue)
+                            updAvail.Parameters.AddWithValue("@AccessionID", copyAccID)
+                            updAvail.ExecuteNonQuery()
+                        End Using
+
+                    End If
+
+                Else
+
+
+                    Using updCmd As New MySqlCommand("UPDATE `acession_tbl` SET `Shelf` = @Shelf, `Donor` = @Donor WHERE `ID` = @ID", con, transaction)
+                        updCmd.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+                        updCmd.Parameters.AddWithValue("@Donor", txtdonor.Text)
+                        updCmd.Parameters.AddWithValue("@ID", copyID)
+                        updCmd.ExecuteNonQuery()
+                    End Using
+
+                    Using updAvail As New MySqlCommand("UPDATE `available_tbl` SET Shelf = @Shelf WHERE AccessionID = @AccessionID", con, transaction)
+                        updAvail.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+                        updAvail.Parameters.AddWithValue("@AccessionID", copyAccID)
+                        updAvail.ExecuteNonQuery()
+                    End Using
+
+                End If
+
+                updatedCount += 1
+
+            Next
+
+            transaction.Commit()
+
+            Dim newValueString As String = $"Shelf: {cbshelf.Text}; Donor: {txtdonor.Text}; Status: {newStatusValue}"
+
+            GlobalVarsModule.LogAudit(
+                actionType:="UPDATE",
+                formName:="ACCESSION FORM",
+                description:=$"Updated {updatedCount} cop(ies) under Transaction {transNo}. Edited Accession ID {accID}. Title: {bookTitle}",
+                recordID:=accID,
+                oldValue:=oldValueString,
+                newValue:=newValueString
+            )
+
+            For Each form In Application.OpenForms
+                If TypeOf form Is AuditTrail Then
+                    DirectCast(form, AuditTrail).refreshaudit()
+                End If
+            Next
+
+            For Each form In Application.OpenForms
+                If TypeOf form Is AvailableBooks Then
+                    Dim avail = DirectCast(form, AvailableBooks)
+                    avail.refreshavail()
+                    avail.counts()
+                End If
+            Next
+
+            For Each form In Application.OpenForms
+                If TypeOf form Is TransactionNumber Then
+                    Dim load = DirectCast(form, TransactionNumber)
+                    load.LoadTransactions()
+                End If
+            Next
+
+            MessageBox.Show(updatedCount.ToString() & " accession record(s) updated successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            UpdateSingleTransactionQuantity(transNo, bookTitle)
+            clearlahat()
+            RefreshAccessionData()
+            rbborrowable.Checked = True
+
+        Catch ex As Exception
+            If transaction IsNot Nothing Then
+                Try
+                    transaction.Rollback()
+                Catch rollEx As Exception
+                End Try
+            End If
+            MessageBox.Show("Error updating record: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        Finally
+            If con.State = ConnectionState.Open Then
+                con.Close()
+            End If
+        End Try
+
+    End Sub
+
     Private Sub CheckBox1_CheckedChanged(sender As Object, e As EventArgs) Handles CheckBox1.CheckedChanged
 
         If CheckBox1.Checked Then
@@ -514,6 +941,11 @@ Public Class Accession
             Return
         End If
 
+        If isEditMode Then
+            UpdateAccessionRecord()
+            Return
+        End If
+
         Dim con As New MySqlConnection(connectionString)
         Dim transaction As MySqlTransaction = Nothing
 
@@ -664,225 +1096,225 @@ Public Class Accession
 
     End Sub
 
-    Private Sub btnedit_Click(sender As Object, e As EventArgs) Handles btnedit.Click
+    'Private Sub btnedit_Click(sender As Object, e As EventArgs)
 
-        If CheckBox1.Checked Then
-            MessageBox.Show("Please uncheck 'Select Reserve Copies' to edit records.", "Action Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
+    '    If CheckBox1.Checked Then
+    '        MessageBox.Show("Please uncheck 'Select Reserve Copies' to edit records.", "Action Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    '        Return
+    '    End If
 
-        If DataGridView1.SelectedRows.Count = 0 Then
-            MessageBox.Show("Please select a record from the table to edit.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
+    '    If DataGridView1.SelectedRows.Count = 0 Then
+    '        MessageBox.Show("Please select a record from the table to edit.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information)
+    '        Return
+    '    End If
 
-        Dim selectedRow As DataGridViewRow = DataGridView1.SelectedRows(0)
+    '    Dim selectedRow = DataGridView1.SelectedRows(0)
 
-        Dim oldValues As New Dictionary(Of String, Object)
-        oldValues.Add("TransactionNo", selectedRow.Cells("TransactionNo").Value)
-        oldValues.Add("AccessionID", selectedRow.Cells("AccessionID").Value)
-        oldValues.Add("ISBN", selectedRow.Cells("ISBN").Value)
-        oldValues.Add("Barcode", selectedRow.Cells("Barcode").Value)
-        oldValues.Add("BookTitle", selectedRow.Cells("BookTitle").Value)
-        oldValues.Add("Shelf", selectedRow.Cells("Shelf").Value)
-        oldValues.Add("SupplierName", selectedRow.Cells("SupplierName").Value)
-        oldValues.Add("Donor", selectedRow.Cells("Donor").Value)
-        oldValues.Add("Status", selectedRow.Cells("Status").Value)
-
-
-        Dim currentStatus As String = oldValues("Status").ToString().Trim()
-        Dim oldAccessionID As String = oldValues("AccessionID").ToString().Trim()
-        Dim abeyl As Boolean = currentStatus.Equals("Available", StringComparison.OrdinalIgnoreCase)
-        Dim libraryonleh As Boolean = currentStatus.Equals("For In-Library Use Only", StringComparison.OrdinalIgnoreCase)
+    '    Dim oldValues As New Dictionary(Of String, Object)
+    '    oldValues.Add("TransactionNo", selectedRow.Cells("TransactionNo").Value)
+    '    oldValues.Add("AccessionID", selectedRow.Cells("AccessionID").Value)
+    '    oldValues.Add("ISBN", selectedRow.Cells("ISBN").Value)
+    '    oldValues.Add("Barcode", selectedRow.Cells("Barcode").Value)
+    '    oldValues.Add("BookTitle", selectedRow.Cells("BookTitle").Value)
+    '    oldValues.Add("Shelf", selectedRow.Cells("Shelf").Value)
+    '    oldValues.Add("SupplierName", selectedRow.Cells("SupplierName").Value)
+    '    oldValues.Add("Donor", selectedRow.Cells("Donor").Value)
+    '    oldValues.Add("Status", selectedRow.Cells("Status").Value)
 
 
-        Dim statsskie As New List(Of String) From {"Pending", "Lost", "Damage"}
+    '    Dim currentStatus = oldValues("Status").ToString.Trim
+    '    Dim oldAccessionID = oldValues("AccessionID").ToString.Trim
+    '    Dim abeyl = currentStatus.Equals("Available", StringComparison.OrdinalIgnoreCase)
+    '    Dim libraryonleh = currentStatus.Equals("For In-Library Use Only", StringComparison.OrdinalIgnoreCase)
 
 
-        If statsskie.Contains(currentStatus, StringComparer.OrdinalIgnoreCase) Then
-            MessageBox.Show($"Cannot edit this accession record. The current status is '{currentStatus}'.", "Editing Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
-
-        If String.IsNullOrWhiteSpace(txttransactionno.Text) OrElse String.IsNullOrWhiteSpace(txtaccessionid.Text) OrElse cbshelf.SelectedIndex = -1 Then
-            MessageBox.Show("Please fill all required fields.", "Required Fields", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
-
-        Dim con As New MySqlConnection(connectionString)
-        Dim ID As Integer = CInt(selectedRow.Cells("ID").Value)
-        Dim newAccessionID As String = txtaccessionid.Text.Trim()
+    '    Dim statsskie As New List(Of String) From {"Pending", "Lost", "Damage"}
 
 
-        Dim newStatusValue As String = ""
-        Dim avail As Boolean = rbborrowable.Checked
-        Dim laybrarisu As Boolean = rbforlibraryonly.Checked
+    '    If statsskie.Contains(currentStatus, StringComparer.OrdinalIgnoreCase) Then
+    '        MessageBox.Show($"Cannot edit this accession record. The current status is '{currentStatus}'.", "Editing Restricted", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    '        Return
+    '    End If
 
-        If avail Then
-            newStatusValue = "Available"
-        ElseIf laybrarisu Then
-            newStatusValue = "For In-Library Use Only"
-        Else
-            MsgBox("Please select a Book Status (Borrowable or For In-Library Use Only).", vbExclamation, "Missing Information")
-            Return
-        End If
+    '    If String.IsNullOrWhiteSpace(txttransactionno.Text) OrElse String.IsNullOrWhiteSpace(txtaccessionid.Text) OrElse cbshelf.SelectedIndex = -1 Then
+    '        MessageBox.Show("Please fill all required fields.", "Required Fields", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    '        Return
+    '    End If
 
-        Try
-            con.Open()
+    '    Dim con As New MySqlConnection(connectionString)
+    '    Dim ID As Integer = selectedRow.Cells("ID").Value
+    '    Dim newAccessionID = txtaccessionid.Text.Trim
 
 
-            If newAccessionID <> oldAccessionID Then
-                Dim com As String = "SELECT COUNT(*) FROM `acession_tbl` WHERE AccessionID = @AccessionID AND ID <> @ID"
-                Using comsss As New MySqlCommand(com, con)
-                    comsss.Parameters.AddWithValue("@AccessionID", newAccessionID)
-                    comsss.Parameters.AddWithValue("@ID", ID)
-                    If CInt(comsss.ExecuteScalar()) > 0 Then
-                        MessageBox.Show("Accession ID '" & newAccessionID & "' already exists for another record. Update aborted.", "Duplicate Accession ID", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
-                        Return
-                    End If
-                End Using
-            End If
+    '    Dim newStatusValue = ""
+    '    Dim avail = rbborrowable.Checked
+    '    Dim laybrarisu = rbforlibraryonly.Checked
+
+    '    If avail Then
+    '        newStatusValue = "Available"
+    '    ElseIf laybrarisu Then
+    '        newStatusValue = "For In-Library Use Only"
+    '    Else
+    '        MsgBox("Please select a Book Status (Borrowable or For In-Library Use Only).", vbExclamation, "Missing Information")
+    '        Return
+    '    End If
+
+    '    Try
+    '        con.Open
 
 
-            Dim coms As String = "SELECT COUNT(*) FROM `borrowing_tbl` WHERE AccessionID = @accessionID"
-            Dim comsuu As New MySqlCommand(coms, con)
-            comsuu.Parameters.AddWithValue("@accessionID", oldAccessionID)
-            Dim isBorrowed As Integer = CInt(comsuu.ExecuteScalar())
-
-            If isBorrowed > 0 Then
-                MessageBox.Show("Cannot modify this accession record. It is currently being borrowed.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                Return
-            End If
-
-            Dim updt As String = "UPDATE `acession_tbl` SET " &
-                             "`TransactionNo` = @TransactionNo, " &
-                             "`AccessionID` = @AccessionID, " &
-                             "`ISBN` = @ISBN, " &
-                             "`Barcode` = @Barcode, " &
-                             "`BookTitle` = @BookTitle, " &
-                             "`Shelf` = @Shelf, " &
-                             "`SupplierName` = @SupplierName, " &
-                             "`Donor` = @Donor, " &
-                             "`Status` = @Status " &
-                             "WHERE `ID` = @ID"
-
-            Using command As New MySqlCommand(updt, con)
-                command.Parameters.AddWithValue("@TransactionNo", txttransactionno.Text)
-                command.Parameters.AddWithValue("@AccessionID", newAccessionID)
-                command.Parameters.AddWithValue("@ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), CType(DBNull.Value, Object), txtisbn.Text))
-                command.Parameters.AddWithValue("@Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), CType(DBNull.Value, Object), txtbarcodes.Text))
-                command.Parameters.AddWithValue("@BookTitle", txtbooktitle.Text)
-                command.Parameters.AddWithValue("@Shelf", cbshelf.Text)
-                command.Parameters.AddWithValue("@SupplierName", txtsuppliername.Text)
-                command.Parameters.AddWithValue("@Donor", txtdonor.Text)
-                command.Parameters.AddWithValue("@Status", newStatusValue)
-                command.Parameters.AddWithValue("@ID", ID)
-
-                command.ExecuteNonQuery()
-            End Using
-
-            If abeyl AndAlso laybrarisu Then
-                Dim deleteSql As String = "DELETE FROM `available_tbl` WHERE AccessionID = @AccessionID"
-                Using deleteCmd As New MySqlCommand(deleteSql, con)
-                    deleteCmd.Parameters.AddWithValue("@AccessionID", oldAccessionID)
-                    deleteCmd.ExecuteNonQuery()
-                End Using
+    '        If newAccessionID <> oldAccessionID Then
+    '            Dim com = "SELECT COUNT(*) FROM `acession_tbl` WHERE AccessionID = @AccessionID AND ID <> @ID"
+    '            Using comsss As New MySqlCommand(com, con)
+    '                comsss.Parameters.AddWithValue("@AccessionID", newAccessionID)
+    '                comsss.Parameters.AddWithValue("@ID", ID)
+    '                If CInt(comsss.ExecuteScalar) > 0 Then
+    '                    MessageBox.Show("Accession ID '" & newAccessionID & "' already exists for another record. Update aborted.", "Duplicate Accession ID", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
+    '                    Return
+    '                End If
+    '            End Using
+    '        End If
 
 
-            ElseIf libraryonleh AndAlso avail Then
-                Dim kowms As String = "INSERT INTO available_tbl (`ISBN`, `Barcode`, `AccessionID`, `BookTitle`, `Shelf`, `Status`) " &
-                                 "VALUES (@ISBN, @Barcode, @AccessionID, @BookTitle, @Shelf, @Status)"
+    '        Dim coms = "SELECT COUNT(*) FROM `borrowing_tbl` WHERE AccessionID = @accessionID"
+    '        Dim comsuu As New MySqlCommand(coms, con)
+    '        comsuu.Parameters.AddWithValue("@accessionID", oldAccessionID)
+    '        Dim isBorrowed As Integer = comsuu.ExecuteScalar()
 
-                Using commandsu As New MySqlCommand(kowms, con)
-                    commandsu.Parameters.AddWithValue("@AccessionID", newAccessionID)
-                    commandsu.Parameters.AddWithValue("@ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), CType(DBNull.Value, Object), txtisbn.Text))
-                    commandsu.Parameters.AddWithValue("@Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), CType(DBNull.Value, Object), txtbarcodes.Text))
-                    commandsu.Parameters.AddWithValue("@BookTitle", txtbooktitle.Text)
-                    commandsu.Parameters.AddWithValue("@Shelf", cbshelf.Text)
-                    commandsu.Parameters.AddWithValue("@Status", newStatusValue)
-                    commandsu.ExecuteNonQuery()
-                End Using
+    '        If isBorrowed > 0 Then
+    '            MessageBox.Show("Cannot modify this accession record. It is currently being borrowed.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    '            Return
+    '        End If
+
+    '        Dim updt = "UPDATE `acession_tbl` SET " &
+    '                         "`TransactionNo` = @TransactionNo, " &
+    '                         "`AccessionID` = @AccessionID, " &
+    '                         "`ISBN` = @ISBN, " &
+    '                         "`Barcode` = @Barcode, " &
+    '                         "`BookTitle` = @BookTitle, " &
+    '                         "`Shelf` = @Shelf, " &
+    '                         "`SupplierName` = @SupplierName, " &
+    '                         "`Donor` = @Donor, " &
+    '                         "`Status` = @Status " &
+    '                         "WHERE `ID` = @ID"
+
+    '        Using command As New MySqlCommand(updt, con)
+    '            command.Parameters.AddWithValue("@TransactionNo", txttransactionno.Text)
+    '            command.Parameters.AddWithValue("@AccessionID", newAccessionID)
+    '            command.Parameters.AddWithValue("@ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), DBNull.Value, txtisbn.Text))
+    '            command.Parameters.AddWithValue("@Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), DBNull.Value, txtbarcodes.Text))
+    '            command.Parameters.AddWithValue("@BookTitle", txtbooktitle.Text)
+    '            command.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+    '            command.Parameters.AddWithValue("@SupplierName", txtsuppliername.Text)
+    '            command.Parameters.AddWithValue("@Donor", txtdonor.Text)
+    '            command.Parameters.AddWithValue("@Status", newStatusValue)
+    '            command.Parameters.AddWithValue("@ID", ID)
+
+    '            command.ExecuteNonQuery
+    '        End Using
+
+    '        If abeyl AndAlso laybrarisu Then
+    '            Dim deleteSql = "DELETE FROM `available_tbl` WHERE AccessionID = @AccessionID"
+    '            Using deleteCmd As New MySqlCommand(deleteSql, con)
+    '                deleteCmd.Parameters.AddWithValue("@AccessionID", oldAccessionID)
+    '                deleteCmd.ExecuteNonQuery
+    '            End Using
 
 
-            ElseIf abeyl AndAlso avail Then
-                Dim updit As String = "UPDATE `available_tbl` SET AccessionID = @NewAccessionID, BookTitle = @BookTitle, ISBN = @ISBN, Barcode = @Barcode, Shelf = @Shelf, Status = @Status WHERE AccessionID = @OldAccessionID"
-                Using comssxx As New MySqlCommand(updit, con)
-                    comssxx.Parameters.AddWithValue("@NewAccessionID", newAccessionID)
-                    comssxx.Parameters.AddWithValue("@OldAccessionID", oldAccessionID)
-                    comssxx.Parameters.AddWithValue("@BookTitle", txtbooktitle.Text)
-                    comssxx.Parameters.AddWithValue("@ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), CType(DBNull.Value, Object), txtisbn.Text))
-                    comssxx.Parameters.AddWithValue("@Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), CType(DBNull.Value, Object), txtbarcodes.Text))
-                    comssxx.Parameters.AddWithValue("@Shelf", cbshelf.Text)
-                    comssxx.Parameters.AddWithValue("@Status", newStatusValue)
-                    comssxx.ExecuteNonQuery()
-                End Using
+    '        ElseIf libraryonleh AndAlso avail Then
+    '            Dim kowms = "INSERT INTO available_tbl (`ISBN`, `Barcode`, `AccessionID`, `BookTitle`, `Shelf`, `Status`) " &
+    '                             "VALUES (@ISBN, @Barcode, @AccessionID, @BookTitle, @Shelf, @Status)"
 
-            End If
+    '            Using commandsu As New MySqlCommand(kowms, con)
+    '                commandsu.Parameters.AddWithValue("@AccessionID", newAccessionID)
+    '                commandsu.Parameters.AddWithValue("@ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), DBNull.Value, txtisbn.Text))
+    '                commandsu.Parameters.AddWithValue("@Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), DBNull.Value, txtbarcodes.Text))
+    '                commandsu.Parameters.AddWithValue("@BookTitle", txtbooktitle.Text)
+    '                commandsu.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+    '                commandsu.Parameters.AddWithValue("@Status", newStatusValue)
+    '                commandsu.ExecuteNonQuery
+    '            End Using
 
-            Dim newValuesList As New List(Of String)()
-            Dim oldValueList As New List(Of String)()
-            Dim changesMade As Boolean = False
 
-            Dim newValues As New Dictionary(Of String, Object)
-            newValues.Add("TransactionNo", txttransactionno.Text)
-            newValues.Add("AccessionID", newAccessionID)
-            newValues.Add("ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), "NULL", txtisbn.Text))
-            newValues.Add("Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), "NULL", txtbarcodes.Text))
-            newValues.Add("BookTitle", txtbooktitle.Text)
-            newValues.Add("Shelf", cbshelf.Text)
-            newValues.Add("SupplierName", txtsuppliername.Text)
-            newValues.Add("Donor", txtdonor.Text)
-            newValues.Add("Status", newStatusValue)
+    '        ElseIf abeyl AndAlso avail Then
+    '            Dim updit = "UPDATE `available_tbl` SET AccessionID = @NewAccessionID, BookTitle = @BookTitle, ISBN = @ISBN, Barcode = @Barcode, Shelf = @Shelf, Status = @Status WHERE AccessionID = @OldAccessionID"
+    '            Using comssxx As New MySqlCommand(updit, con)
+    '                comssxx.Parameters.AddWithValue("@NewAccessionID", newAccessionID)
+    '                comssxx.Parameters.AddWithValue("@OldAccessionID", oldAccessionID)
+    '                comssxx.Parameters.AddWithValue("@BookTitle", txtbooktitle.Text)
+    '                comssxx.Parameters.AddWithValue("@ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), DBNull.Value, txtisbn.Text))
+    '                comssxx.Parameters.AddWithValue("@Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), DBNull.Value, txtbarcodes.Text))
+    '                comssxx.Parameters.AddWithValue("@Shelf", cbshelf.Text)
+    '                comssxx.Parameters.AddWithValue("@Status", newStatusValue)
+    '                comssxx.ExecuteNonQuery
+    '            End Using
 
-            For Each kvp In newValues
-                Dim oldValueStr As String = If(oldValues(kvp.Key) Is DBNull.Value, "NULL", oldValues(kvp.Key).ToString())
-                Dim newValueStr As String = kvp.Value.ToString()
+    '        End If
 
-                If Not oldValueStr.Equals(newValueStr, StringComparison.OrdinalIgnoreCase) Then
-                    oldValueList.Add($"{kvp.Key}: {oldValueStr}")
-                    newValuesList.Add($"{kvp.Key}: {newValueStr}")
-                    changesMade = True
-                End If
-            Next
+    '        Dim newValuesList As New List(Of String)
+    '        Dim oldValueList As New List(Of String)
+    '        Dim changesMade = False
 
-            If changesMade Then
-                GlobalVarsModule.LogAudit(
-                actionType:="UPDATE",
-                formName:="ACCESSION FORM",
-                description:=$"Updated Accession ID {oldAccessionID} (New ID: {newAccessionID}). Title: {txtbooktitle.Text}",
-                recordID:=newAccessionID,
-                oldValue:=String.Join("; ", oldValueList),
-                newValue:=String.Join("; ", newValuesList)
-            )
-                For Each form In Application.OpenForms
-                    If TypeOf form Is AuditTrail Then
-                        DirectCast(form, AuditTrail).refreshaudit()
-                    End If
-                Next
-            End If
+    '        Dim newValues As New Dictionary(Of String, Object)
+    '        newValues.Add("TransactionNo", txttransactionno.Text)
+    '        newValues.Add("AccessionID", newAccessionID)
+    '        newValues.Add("ISBN", If(String.IsNullOrWhiteSpace(txtisbn.Text), "NULL", txtisbn.Text))
+    '        newValues.Add("Barcode", If(String.IsNullOrWhiteSpace(txtbarcodes.Text), "NULL", txtbarcodes.Text))
+    '        newValues.Add("BookTitle", txtbooktitle.Text)
+    '        newValues.Add("Shelf", cbshelf.Text)
+    '        newValues.Add("SupplierName", txtsuppliername.Text)
+    '        newValues.Add("Donor", txtdonor.Text)
+    '        newValues.Add("Status", newStatusValue)
 
-            For Each form In Application.OpenForms
-                If TypeOf form Is AvailableBooks Then
-                    Dim availsu = DirectCast(form, AvailableBooks)
-                    availsu.refreshavail()
-                    availsu.counts()
-                End If
-            Next
+    '        For Each kvp In newValues
+    '            Dim oldValueStr = If(oldValues(kvp.Key) Is DBNull.Value, "NULL", oldValues(kvp.Key).ToString)
+    '            Dim newValueStr = kvp.Value.ToString
 
-            MessageBox.Show("Accession record updated successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
+    '            If Not oldValueStr.Equals(newValueStr, StringComparison.OrdinalIgnoreCase) Then
+    '                oldValueList.Add($"{kvp.Key}: {oldValueStr}")
+    '                newValuesList.Add($"{kvp.Key}: {newValueStr}")
+    '                changesMade = True
+    '            End If
+    '        Next
 
-            Acession_Load(sender, e)
-            clearlahat()
+    '        If changesMade Then
+    '            LogAudit(
+    '            actionType:="UPDATE",
+    '            formName:="ACCESSION FORM",
+    '            description:=$"Updated Accession ID {oldAccessionID} (New ID: {newAccessionID}). Title: {txtbooktitle.Text}",
+    '            recordID:=newAccessionID,
+    '            oldValue:=String.Join("; ", oldValueList),
+    '            newValue:=String.Join("; ", newValuesList)
+    '        )
+    '            For Each form In Application.OpenForms
+    '                If TypeOf form Is AuditTrail Then
+    '                    DirectCast(form, AuditTrail).refreshaudit
+    '                End If
+    '            Next
+    '        End If
 
-        Catch ex As Exception
-            MessageBox.Show("Error updating record: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        Finally
-            If con.State = ConnectionState.Open Then
-                con.Close()
-            End If
-        End Try
+    '        For Each form In Application.OpenForms
+    '            If TypeOf form Is AvailableBooks Then
+    '                Dim availsu = DirectCast(form, AvailableBooks)
+    '                availsu.refreshavail
+    '                availsu.counts
+    '            End If
+    '        Next
 
-    End Sub
+    '        MessageBox.Show("Accession record updated successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+    '        Acession_Load(sender, e)
+    '        clearlahat
+
+    '    Catch ex As Exception
+    '        MessageBox.Show("Error updating record: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+    '    Finally
+    '        If con.State = ConnectionState.Open Then
+    '            con.Close
+    '        End If
+    '    End Try
+
+    'End Sub
 
 
     Private Sub btndeleteall_Click(sender As Object, e As EventArgs) Handles btndeleteall.Click
@@ -1030,6 +1462,10 @@ Public Class Accession
             Return
         End If
 
+        If isEditMode Then
+            Return
+        End If
+
 
         If e.RowIndex >= 0 Then
             Dim row = DataGridView1.Rows(e.RowIndex)
@@ -1099,11 +1535,11 @@ Public Class Accession
         Cursor = Cursors.Default
     End Sub
 
-    Private Sub btnedit_MouseHover(sender As Object, e As EventArgs) Handles btnedit.MouseHover
+    Private Sub btnedit_MouseHover(sender As Object, e As EventArgs)
         Cursor = Cursors.Hand
     End Sub
 
-    Private Sub btnedit_MouseLeave(sender As Object, e As EventArgs) Handles btnedit.MouseLeave
+    Private Sub btnedit_MouseLeave(sender As Object, e As EventArgs)
         Cursor = Cursors.Default
     End Sub
 

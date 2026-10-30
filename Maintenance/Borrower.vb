@@ -2522,4 +2522,7 @@ Public Class Borrower
         ResumeAutoRefresh(DataGridView1)
     End Sub
 
+    Private Sub lblcreateaccount_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs) Handles lblcreateaccount.LinkClicked
+        BorrowerCreateAccount.ShowDialog()
+    End Sub
 End Class

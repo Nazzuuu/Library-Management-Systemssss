@@ -1069,7 +1069,7 @@ Public Class BorrowBook
                         vals("Shelf") = details("Shelf")
                     End If
                     vals("BorrowedDate") = borrowedDate
-                    vals("DueDate") = dueDate
+                    vals("DueDate") = dueDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
 
                     InsertRowFlexible(con, tran, BRW_TABLE, vals)
                     InsertRowFlexible(con, tran, HIS_TABLE, vals)
