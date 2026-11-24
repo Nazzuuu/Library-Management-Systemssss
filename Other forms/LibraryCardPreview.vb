@@ -76,7 +76,10 @@ Public Class LibraryCardPreview
         fullname As String,
         lrn As String,
         department As String,
-        librarianName As String)
+        librarianName As String,
+        Optional grade As String = "N/A",
+        Optional section As String = "N/A",
+        Optional strand As String = "N/A")
 
         Try
 
@@ -139,6 +142,24 @@ Public Class LibraryCardPreview
                     "Librarian Name",
                     librarianName)
 
+            grade =
+                If(
+                    String.IsNullOrWhiteSpace(grade),
+                    "N/A",
+                    grade)
+
+            section =
+                If(
+                    String.IsNullOrWhiteSpace(section),
+                    "N/A",
+                    section)
+
+            strand =
+                If(
+                    String.IsNullOrWhiteSpace(strand),
+                    "N/A",
+                    strand)
+
 
             ' ----------------------------------------------------
             ' SET LABELS
@@ -147,6 +168,9 @@ Public Class LibraryCardPreview
             lbllrnsu.Text = lrn
             lbldepartment.Text = department
             lbllabrian.Text = librarianName
+            lblgrade.Text = grade
+            lblsection.Text = section
+            lblstrand.Text = strand
 
 
             ' ----------------------------------------------------
@@ -2240,4 +2264,11 @@ Public Class LibraryCardPreview
 
     End Sub
 
+    Private Sub Label20_Click(sender As Object, e As EventArgs) Handles Label20.Click
+
+    End Sub
+
+    Private Sub Label9_Click(sender As Object, e As EventArgs) Handles Label9.Click
+
+    End Sub
 End Class

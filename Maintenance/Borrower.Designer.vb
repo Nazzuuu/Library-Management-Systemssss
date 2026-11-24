@@ -37,6 +37,8 @@ Partial Class Borrower
         Dim CustomizableEdges8 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges33 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges34 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges11 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges12 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges13 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
@@ -59,8 +61,6 @@ Partial Class Borrower
         Dim CustomizableEdges30 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges31 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges32 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
-        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Guna2Elipse1 = New Guna.UI2.WinForms.Guna2Elipse(components)
         DataGridView1 = New DataGridView()
         Edit = New DataGridViewButtonColumn()
@@ -72,6 +72,8 @@ Partial Class Borrower
         btnadd = New Guna.UI2.WinForms.Guna2Button()
         Label6 = New Label()
         Guna2GroupBox1 = New Guna.UI2.WinForms.Guna2GroupBox()
+        Guna2Panel1 = New Guna.UI2.WinForms.Guna2Panel()
+        lblcreateaccount = New LinkLabel()
         btnexport = New Guna.UI2.WinForms.Guna2Button()
         CheckBox1 = New CheckBox()
         Label7 = New Label()
@@ -105,15 +107,13 @@ Partial Class Borrower
         txtemployeeno = New Guna.UI2.WinForms.Guna2TextBox()
         panel_borrower = New Panel()
         OpenFileDialog1 = New OpenFileDialog()
-        lblcreateaccount = New LinkLabel()
-        Guna2Panel1 = New Guna.UI2.WinForms.Guna2Panel()
         CType(DataGridView1, ComponentModel.ISupportInitialize).BeginInit()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
         Guna2GradientPanel1.SuspendLayout()
         Guna2GroupBox1.SuspendLayout()
+        Guna2Panel1.SuspendLayout()
         Panel1.SuspendLayout()
         panel_borrower.SuspendLayout()
-        Guna2Panel1.SuspendLayout()
         SuspendLayout()
         ' 
         ' Guna2Elipse1
@@ -233,7 +233,7 @@ Partial Class Borrower
         btnclear.FillColor = Color.Empty
         btnclear.Font = New Font("Tahoma", 11.25F, FontStyle.Bold)
         btnclear.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        btnclear.Location = New Point(346, 285)
+        btnclear.Location = New Point(393, 285)
         btnclear.Name = "btnclear"
         btnclear.ShadowDecoration.CustomizableEdges = CustomizableEdges4
         btnclear.Size = New Size(90, 27)
@@ -269,7 +269,7 @@ Partial Class Borrower
         btnadd.Location = New Point(219, 285)
         btnadd.Name = "btnadd"
         btnadd.ShadowDecoration.CustomizableEdges = CustomizableEdges8
-        btnadd.Size = New Size(90, 27)
+        btnadd.Size = New Size(141, 27)
         btnadd.TabIndex = 42
         btnadd.Text = "SAVE"
         ' 
@@ -335,6 +335,33 @@ Partial Class Borrower
         Guna2GroupBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges34
         Guna2GroupBox1.Size = New Size(1333, 626)
         Guna2GroupBox1.TabIndex = 0
+        ' 
+        ' Guna2Panel1
+        ' 
+        Guna2Panel1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        Guna2Panel1.BorderRadius = 5
+        Guna2Panel1.BorderStyle = Drawing2D.DashStyle.Dash
+        Guna2Panel1.BorderThickness = 2
+        Guna2Panel1.Controls.Add(lblcreateaccount)
+        Guna2Panel1.CustomizableEdges = CustomizableEdges9
+        Guna2Panel1.Location = New Point(1085, 14)
+        Guna2Panel1.Name = "Guna2Panel1"
+        Guna2Panel1.ShadowDecoration.CustomizableEdges = CustomizableEdges10
+        Guna2Panel1.Size = New Size(234, 33)
+        Guna2Panel1.TabIndex = 113
+        ' 
+        ' lblcreateaccount
+        ' 
+        lblcreateaccount.AutoSize = True
+        lblcreateaccount.Font = New Font("Tahoma", 11.25F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lblcreateaccount.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        lblcreateaccount.LinkColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        lblcreateaccount.Location = New Point(18, 7)
+        lblcreateaccount.Name = "lblcreateaccount"
+        lblcreateaccount.Size = New Size(196, 18)
+        lblcreateaccount.TabIndex = 112
+        lblcreateaccount.TabStop = True
+        lblcreateaccount.Text = "Create Borrower Account"
         ' 
         ' btnexport
         ' 
@@ -801,33 +828,6 @@ Partial Class Borrower
         ' 
         OpenFileDialog1.FileName = "OpenFileDialog1"
         ' 
-        ' lblcreateaccount
-        ' 
-        lblcreateaccount.AutoSize = True
-        lblcreateaccount.Font = New Font("Tahoma", 11.25F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
-        lblcreateaccount.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblcreateaccount.LinkColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblcreateaccount.Location = New Point(18, 7)
-        lblcreateaccount.Name = "lblcreateaccount"
-        lblcreateaccount.Size = New Size(196, 18)
-        lblcreateaccount.TabIndex = 112
-        lblcreateaccount.TabStop = True
-        lblcreateaccount.Text = "Create Borrower Account"
-        ' 
-        ' Guna2Panel1
-        ' 
-        Guna2Panel1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Guna2Panel1.BorderRadius = 5
-        Guna2Panel1.BorderStyle = Drawing2D.DashStyle.Dash
-        Guna2Panel1.BorderThickness = 2
-        Guna2Panel1.Controls.Add(lblcreateaccount)
-        Guna2Panel1.CustomizableEdges = CustomizableEdges9
-        Guna2Panel1.Location = New Point(1085, 14)
-        Guna2Panel1.Name = "Guna2Panel1"
-        Guna2Panel1.ShadowDecoration.CustomizableEdges = CustomizableEdges10
-        Guna2Panel1.Size = New Size(234, 33)
-        Guna2Panel1.TabIndex = 113
-        ' 
         ' Borrower
         ' 
         AutoScaleDimensions = New SizeF(7F, 15F)
@@ -842,11 +842,11 @@ Partial Class Borrower
         Guna2GradientPanel1.ResumeLayout(False)
         Guna2GroupBox1.ResumeLayout(False)
         Guna2GroupBox1.PerformLayout()
+        Guna2Panel1.ResumeLayout(False)
+        Guna2Panel1.PerformLayout()
         Panel1.ResumeLayout(False)
         Panel1.PerformLayout()
         panel_borrower.ResumeLayout(False)
-        Guna2Panel1.ResumeLayout(False)
-        Guna2Panel1.PerformLayout()
         ResumeLayout(False)
     End Sub
 

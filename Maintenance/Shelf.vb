@@ -6,6 +6,9 @@ Public Class Shelf
 
     Private selectedShelfID As Integer = 0
 
+    Private isEditMode As Boolean = False
+    Private oldShelfName As String = ""
+
     Private Sub Shelf_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         DisablePaste_AllTextBoxes()
@@ -165,6 +168,10 @@ Public Class Shelf
                 ds.Tables("INFO")
 
             SetupShelfGridStyle()
+
+            isEditMode = False
+            oldShelfName = ""
+            btnadd.Text = "SAVE"
 
         Catch ex As Exception
 
@@ -344,7 +351,10 @@ Public Class Shelf
                     )
 
                     selectedShelfID = 0
+                    isEditMode = False
+                    oldShelfName = ""
                     txtshelf.Clear()
+                    btnadd.Text = "SAVE"
 
                     Exit Sub
 
@@ -780,11 +790,7 @@ Public Class Shelf
 
     End Sub
 
-    '==========================================================
-    ' OLD EDIT CODE
-    ' KEPT, BUT NO HANDLES
-    ' ACTUAL EDIT IS NOW DGV EDIT COLUMN
-    '==========================================================
+
     Private Sub btnedit_Click(
         sender As Object,
         e As EventArgs
@@ -1194,8 +1200,14 @@ Public Class Shelf
                         row.Cells("ID").Value
                     )
 
+                isEditMode = False
+
                 txtshelf.Text =
                     row.Cells("Shelf").Value.ToString()
+
+                oldShelfName = txtshelf.Text.Trim()
+                isEditMode = True
+                btnadd.Text = "SAVE"
 
                 DataGridView1.ClearSelection()
 
@@ -1463,6 +1475,22 @@ Public Class Shelf
     End Sub
 
 
+    Private Sub txtshelf_TextChanged(
+        sender As Object,
+        e As EventArgs
+    ) Handles txtshelf.TextChanged
+
+        If Not isEditMode Then Return
+
+        If txtshelf.Text.Trim() <> oldShelfName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
+        End If
+
+    End Sub
+
+
     Private Sub numupdown_ValueChanged(
         sender As Object,
         e As EventArgs
@@ -1600,7 +1628,10 @@ Public Class Shelf
         MainForm.MaintenanceToolStripMenuItem.ForeColor =
             Color.White
 
+        isEditMode = False
+        oldShelfName = ""
         txtshelf.Text = ""
+        btnadd.Text = "SAVE"
 
     End Sub
 

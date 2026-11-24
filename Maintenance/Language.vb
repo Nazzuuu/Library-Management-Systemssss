@@ -4,6 +4,9 @@ Imports MySql.Data.MySqlClient
 
 Public Class Language
 
+    Private isEditMode As Boolean = False
+    Private oldLanguageName As String = ""
+
     Private Sub Language_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         TopMost = True
@@ -21,6 +24,11 @@ Public Class Language
         Dim query As String = "SELECT * FROM `language_tbl`"
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, query, 2000)
         SetupGridStyle()
+
+        isEditMode = False
+        oldLanguageName = ""
+        txtlanguage.Clear()
+        btnadd.Text = "SAVE"
 
     End Sub
 
@@ -133,7 +141,10 @@ Public Class Language
         Next
 
         MainForm.MaintenanceToolStripMenuItem.ForeColor = Color.White
+        isEditMode = False
+        oldLanguageName = ""
         txtlanguage.Clear()
+        btnadd.Text = "SAVE"
 
     End Sub
 
@@ -257,7 +268,10 @@ Public Class Language
                     MsgBox("Language updated successfully!",
                    vbInformation)
 
+                    isEditMode = False
+                    oldLanguageName = ""
                     txtlanguage.Clear()
+                    btnadd.Text = "SAVE"
                     DataGridView1.ClearSelection()
                     DataGridView1.CurrentCell = Nothing
                     refreshLanguage()
@@ -317,7 +331,10 @@ Public Class Language
                     MsgBox("Language added successfully",
                    vbInformation)
 
+                    isEditMode = False
+                    oldLanguageName = ""
                     txtlanguage.Clear()
+                    btnadd.Text = "SAVE"
                     DataGridView1.ClearSelection()
                     DataGridView1.CurrentCell = Nothing
                     refreshLanguage()
@@ -357,8 +374,14 @@ Public Class Language
             DataGridView1.ClearSelection()
             selectedRow.Selected = True
 
+            isEditMode = False
+
             txtlanguage.Text =
                 selectedRow.Cells("Language").Value.ToString()
+
+            oldLanguageName = txtlanguage.Text.Trim()
+            isEditMode = True
+            btnadd.Text = "SAVE"
 
             Exit Sub
 
@@ -461,7 +484,10 @@ Public Class Language
                 MsgBox("Language deleted successfully.",
                        vbInformation)
 
+                isEditMode = False
+                oldLanguageName = ""
                 txtlanguage.Clear()
+                btnadd.Text = "SAVE"
                 DataGridView1.ClearSelection()
                 DataGridView1.CurrentCell = Nothing
                 refreshLanguage()
@@ -527,6 +553,21 @@ Public Class Language
 
             End If
 
+        End If
+
+    End Sub
+
+    Private Sub txtlanguage_TextChanged(
+        sender As Object,
+        e As EventArgs
+    ) Handles txtlanguage.TextChanged
+
+        If Not isEditMode Then Return
+
+        If txtlanguage.Text.Trim() <> oldLanguageName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
         End If
 
     End Sub

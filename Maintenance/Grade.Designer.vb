@@ -46,11 +46,9 @@ Partial Class Grade
         PictureBox1 = New PictureBox()
         txtsearch = New Guna.UI2.WinForms.Guna2TextBox()
         DataGridView1 = New DataGridView()
-        Guna2Elipse1 = New Guna.UI2.WinForms.Guna2Elipse(components)
-        Label12 = New Label()
-        Label13 = New Label()
         Edit = New DataGridViewButtonColumn()
         Delete = New DataGridViewButtonColumn()
+        Guna2Elipse1 = New Guna.UI2.WinForms.Guna2Elipse(components)
         Guna2GradientPanel1.SuspendLayout()
         CType(numupdown, ComponentModel.ISupportInitialize).BeginInit()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
@@ -104,7 +102,7 @@ Partial Class Grade
         Label1.AutoSize = True
         Label1.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label1.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label1.Location = New Point(32, 27)
+        Label1.Location = New Point(32, 31)
         Label1.Name = "Label1"
         Label1.Size = New Size(50, 16)
         Label1.TabIndex = 4
@@ -124,7 +122,7 @@ Partial Class Grade
         txtgrade.Font = New Font("Microsoft Sans Serif", 9F)
         txtgrade.ForeColor = Color.Black
         txtgrade.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtgrade.Location = New Point(28, 55)
+        txtgrade.Location = New Point(28, 59)
         txtgrade.Margin = New Padding(3, 4, 3, 4)
         txtgrade.MaxLength = 2
         txtgrade.Name = "txtgrade"
@@ -147,7 +145,7 @@ Partial Class Grade
         btnadd.FillColor = Color.Empty
         btnadd.Font = New Font("Tahoma", 11.25F, FontStyle.Bold)
         btnadd.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        btnadd.Location = New Point(201, 104)
+        btnadd.Location = New Point(201, 108)
         btnadd.Name = "btnadd"
         btnadd.ShadowDecoration.CustomizableEdges = CustomizableEdges6
         btnadd.Size = New Size(141, 27)
@@ -159,7 +157,7 @@ Partial Class Grade
         PictureBox1.BackColor = Color.White
         PictureBox1.BackgroundImage = My.Resources.Resources.magnifier
         PictureBox1.BackgroundImageLayout = ImageLayout.Stretch
-        PictureBox1.Location = New Point(535, 209)
+        PictureBox1.Location = New Point(535, 193)
         PictureBox1.Name = "PictureBox1"
         PictureBox1.Size = New Size(20, 18)
         PictureBox1.TabIndex = 24
@@ -179,7 +177,7 @@ Partial Class Grade
         txtsearch.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
         txtsearch.ForeColor = Color.Black
         txtsearch.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtsearch.Location = New Point(25, 203)
+        txtsearch.Location = New Point(25, 187)
         txtsearch.Margin = New Padding(4)
         txtsearch.Name = "txtsearch"
         txtsearch.PlaceholderText = "Search Grade"
@@ -216,7 +214,7 @@ Partial Class Grade
         DataGridViewCellStyle2.SelectionForeColor = SystemColors.HighlightText
         DataGridViewCellStyle2.WrapMode = DataGridViewTriState.False
         DataGridView1.DefaultCellStyle = DataGridViewCellStyle2
-        DataGridView1.Location = New Point(29, 241)
+        DataGridView1.Location = New Point(29, 232)
         DataGridView1.MultiSelect = False
         DataGridView1.Name = "DataGridView1"
         DataGridView1.ReadOnly = True
@@ -235,35 +233,8 @@ Partial Class Grade
         DataGridViewCellStyle4.ForeColor = Color.Black
         DataGridView1.RowsDefaultCellStyle = DataGridViewCellStyle4
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
-        DataGridView1.Size = New Size(538, 150)
+        DataGridView1.Size = New Size(538, 185)
         DataGridView1.TabIndex = 28
-        ' 
-        ' Guna2Elipse1
-        ' 
-        Guna2Elipse1.BorderRadius = 9
-        Guna2Elipse1.TargetControl = DataGridView1
-        ' 
-        ' Label12
-        ' 
-        Label12.AutoSize = True
-        Label12.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
-        Label12.ForeColor = Color.Black
-        Label12.Location = New Point(32, 421)
-        Label12.Name = "Label12"
-        Label12.Size = New Size(42, 16)
-        Label12.TabIndex = 108
-        Label12.Text = "Note:"
-        ' 
-        ' Label13
-        ' 
-        Label13.AutoSize = True
-        Label13.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
-        Label13.ForeColor = Color.Red
-        Label13.Location = New Point(80, 422)
-        Label13.Name = "Label13"
-        Label13.Size = New Size(296, 16)
-        Label13.TabIndex = 107
-        Label13.Text = "Select Row before clicking [Edit] or [Delete]."
         ' 
         ' Edit
         ' 
@@ -283,13 +254,16 @@ Partial Class Grade
         Delete.Text = "🗑"
         Delete.UseColumnTextForButtonValue = True
         ' 
+        ' Guna2Elipse1
+        ' 
+        Guna2Elipse1.BorderRadius = 9
+        Guna2Elipse1.TargetControl = DataGridView1
+        ' 
         ' Grade
         ' 
         AutoScaleDimensions = New SizeF(7F, 15F)
         AutoScaleMode = AutoScaleMode.Font
         ClientSize = New Size(595, 447)
-        Controls.Add(Label12)
-        Controls.Add(Label13)
         Controls.Add(DataGridView1)
         Controls.Add(Guna2GradientPanel1)
         Controls.Add(PictureBox1)
@@ -308,7 +282,6 @@ Partial Class Grade
         CType(PictureBox1, ComponentModel.ISupportInitialize).EndInit()
         CType(DataGridView1, ComponentModel.ISupportInitialize).EndInit()
         ResumeLayout(False)
-        PerformLayout()
     End Sub
     Friend WithEvents Guna2GradientPanel1 As Guna.UI2.WinForms.Guna2GradientPanel
     Friend WithEvents Label1 As Label
@@ -318,8 +291,6 @@ Partial Class Grade
     Friend WithEvents txtsearch As Guna.UI2.WinForms.Guna2TextBox
     Friend WithEvents DataGridView1 As DataGridView
     Friend WithEvents Guna2Elipse1 As Guna.UI2.WinForms.Guna2Elipse
-    Friend WithEvents Label12 As Label
-    Friend WithEvents Label13 As Label
     Friend WithEvents Label2 As Label
     Friend WithEvents numupdown As Guna.UI2.WinForms.Guna2NumericUpDown
     Friend WithEvents Edit As DataGridViewButtonColumn

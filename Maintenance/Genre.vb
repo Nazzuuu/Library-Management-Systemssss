@@ -2,6 +2,9 @@
 
 Public Class Genre
 
+    Private isEditMode As Boolean = False
+    Private oldGenreName As String = ""
+
     Private Sub Genre_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -15,7 +18,10 @@ Public Class Genre
         Dim query As String = "SELECT * FROM `genre_tbl`"
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, query, 2000)
         SetupGridStyle()
+        isEditMode = False
+        oldGenreName = ""
         txtgenre.Clear()
+        btnadd.Text = "SAVE"
     End Sub
 
     Private Async Sub OnDatabaseUpdated()
@@ -68,7 +74,10 @@ Public Class Genre
 
     Private Sub Genre_FormClosed(sender As Object, e As FormClosedEventArgs) Handles Me.FormClosed
         MainForm.MaintenanceToolStripMenuItem.ForeColor = Color.White
+        isEditMode = False
+        oldGenreName = ""
         txtgenre.Clear()
+        btnadd.Text = "SAVE"
     End Sub
 
     Private Sub btnadd_Click(sender As Object, e As EventArgs) Handles btnadd.Click
@@ -194,7 +203,10 @@ Public Class Genre
 
                 End If
 
+                isEditMode = False
+                oldGenreName = ""
                 txtgenre.Clear()
+                btnadd.Text = "SAVE"
                 DataGridView1.ClearSelection()
                 DataGridView1.CurrentCell = Nothing
                 refreshGenre()
@@ -219,7 +231,13 @@ Public Class Genre
             row.Selected = True
             DataGridView1.CurrentCell = row.Cells(DataGridView1.Columns.GetFirstColumn(DataGridViewElementStates.Visible).Index)
 
+            isEditMode = False
+
             txtgenre.Text = row.Cells("Genre").Value.ToString()
+
+            oldGenreName = txtgenre.Text.Trim()
+            isEditMode = True
+            btnadd.Text = "SAVE"
 
             Exit Sub
         End If
@@ -308,7 +326,10 @@ Public Class Genre
 
                 MsgBox("Genre deleted successfully.", vbInformation)
 
+                isEditMode = False
+                oldGenreName = ""
                 txtgenre.Clear()
+                btnadd.Text = "SAVE"
                 DataGridView1.ClearSelection()
                 DataGridView1.CurrentCell = Nothing
                 refreshGenre()
@@ -351,6 +372,19 @@ Public Class Genre
             Else
                 dt.DefaultView.RowFilter = ""
             End If
+        End If
+
+    End Sub
+
+
+    Private Sub txtgenre_TextChanged(sender As Object, e As EventArgs) Handles txtgenre.TextChanged
+
+        If Not isEditMode Then Return
+
+        If txtgenre.Text.Trim() <> oldGenreName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
         End If
 
     End Sub

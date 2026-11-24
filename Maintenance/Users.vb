@@ -11,18 +11,18 @@ Public Class Users
 
     Private isBackspacing As Boolean = False
 
-    ' ===== EDIT MODE STATE (same pattern as Author form) =====
+
     Private isEditMode As Boolean = False
     Private editUserID As Integer = 0
     Private oldEmail As String = ""
     Private oldRole As String = ""
     Private oldValueString As String = ""
 
-    ' Original positions of buttons (para ma-restore sa uireset)
+
     Private addOriginalLocation As Point
     Private clearOriginalLocation As Point
 
-    ' Icons ng Edit / Delete column (pen at trash can)
+
     Private ReadOnly EditIcon As String = ChrW(&HD83D) & ChrW(&HDD89)
     Private ReadOnly DeleteIcon As String = ChrW(&HD83D) & ChrW(&HDDD1)
 
@@ -308,6 +308,8 @@ Public Class Users
 
             isEditMode = True
 
+            btnadd.Text = "SAVE"
+
             DataGridView1.ClearSelection()
             row.Selected = True
 
@@ -434,6 +436,51 @@ Public Class Users
         txtemail_TextChanged(txtemail, EventArgs.Empty)
         txtpass(txtpassword, EventArgs.Empty)
 
+    End Sub
+
+
+    Private Sub UpdateSaveButtonText()
+
+        If Not isEditMode Then
+            btnadd.Text = "SAVE"
+            Exit Sub
+        End If
+
+        Dim curGender As String = ""
+        If rbmale.Checked Then
+            curGender = "Male"
+        ElseIf rbfemale.Checked Then
+            curGender = "Female"
+        End If
+
+        Dim curRole As String = ""
+        If rbassistant.Checked Then
+            curRole = "Assistant Librarian"
+        ElseIf rbstaff.Checked Then
+            curRole = "Staff"
+        End If
+
+        Dim curMiddle As String
+        If CheckBox2.Checked Then
+            curMiddle = "N/A"
+        Else
+            curMiddle = txtmname.Text.Trim()
+        End If
+
+        Dim currentValueString As String =
+            $"{txtfname.Text.Trim()}|{txtlname.Text.Trim()}|{curMiddle}|{txtusername.Text.Trim()}|{txtpassword.Text.Trim()}|{txtemail.Text.Trim()}|{txtcontactnumber.Text.Trim()}|{txtaddress.Text.Trim()}|{curGender}|{curRole}"
+
+        If currentValueString <> oldValueString Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
+        End If
+
+    End Sub
+
+
+    Private Sub FieldsChanged_UpdateButton(sender As Object, e As EventArgs) Handles txtfname.TextChanged, txtlname.TextChanged, txtmname.TextChanged, txtusername.TextChanged, txtpassword.TextChanged, txtemail.TextChanged, txtcontactnumber.TextChanged, txtaddress.TextChanged, rbmale.CheckedChanged, rbfemale.CheckedChanged, rbassistant.CheckedChanged, rbstaff.CheckedChanged, CheckBox2.CheckedChanged
+        UpdateSaveButtonText()
     End Sub
 
     Private Sub btnadd_Click(sender As Object, e As EventArgs) Handles btnadd.Click
@@ -742,6 +789,8 @@ Public Class Users
         oldEmail = ""
         oldRole = ""
         oldValueString = ""
+
+        btnadd.Text = "SAVE"
 
         txtfname.Text = ""
         txtlname.Text = ""

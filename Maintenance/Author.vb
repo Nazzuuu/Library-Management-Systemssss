@@ -96,9 +96,11 @@ Public Class Author
             editAuthorID = CInt(row.Cells("ID").Value)
             oldAuthorName = row.Cells("AuthorName").Value.ToString()
 
+            isEditMode = True ' ADDED (inilipat dito para tama na ang mode bago mag-set ng text)
+
             txtauthor.Text = oldAuthorName
 
-            isEditMode = True
+            btnadd.Text = "SAVE" ' ADDED (mananatiling SAVE hangga't walang binabago sa textbox)
 
             DataGridView1.ClearSelection()
             row.Selected = True
@@ -198,6 +200,7 @@ Public Class Author
 
         MainForm.MaintenanceToolStripMenuItem.ForeColor = Color.White
         txtauthor.Text = ""
+        btnadd.Text = "SAVE"
 
     End Sub
 
@@ -315,6 +318,7 @@ Public Class Author
                     isEditMode = False
                     editAuthorID = 0
                     oldAuthorName = ""
+                    btnadd.Text = "SAVE"
 
 
                 Else
@@ -539,6 +543,13 @@ Public Class Author
             Else
                 txtauthor.SelectionStart = 0
             End If
+        End If
+
+
+        If isEditMode AndAlso txtauthor.Text.Trim() <> oldAuthorName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
         End If
 
     End Sub

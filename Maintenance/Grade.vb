@@ -2,6 +2,9 @@
 
 Public Class Grade
 
+    Private isEditMode As Boolean = False
+    Private oldGradeName As String = ""
+
     Private Sub Grade_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -10,7 +13,7 @@ Public Class Grade
 
         Try
             numupdown.Minimum = 0
-            numupdown.Maximum = 12
+            numupdown.Maximum = Integer.MaxValue
             numupdown.Value = 0
         Catch
         End Try
@@ -22,8 +25,11 @@ Public Class Grade
         Dim query As String = "SELECT * FROM `grade_tbl` ORDER BY CAST(Grade AS UNSIGNED)"
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, query, 2000)
         SetupGridStyle()
+        isEditMode = False
+        oldGradeName = ""
         txtgrade.Clear()
         numupdown.Value = 0
+        btnadd.Text = "SAVE"
     End Sub
 
     Private Async Sub OnDatabaseUpdated()
@@ -87,7 +93,10 @@ Public Class Grade
 
         activeMain.MaintenanceToolStripMenuItem.ShowDropDown()
         activeMain.MaintenanceToolStripMenuItem.ForeColor = Color.Gray
+        isEditMode = False
+        oldGradeName = ""
         txtgrade.Clear()
+        btnadd.Text = "SAVE"
 
     End Sub
 
@@ -112,10 +121,6 @@ Public Class Grade
                     Exit Sub
                 End If
 
-                If newGrade < 1 OrElse newGrade > 12 Then
-                    MsgBox("Please enter a grade between 1 and 12.", vbExclamation, "Invalid Grade")
-                    Exit Sub
-                End If
 
                 Dim selectedRow = DataGridView1.SelectedRows(0)
                 Dim ID As Integer = Convert.ToInt32(selectedRow.Cells("ID").Value)
@@ -149,14 +154,14 @@ Public Class Grade
                     update.ExecuteNonQuery()
 
                     Dim updateSection As New MySqlCommand(
-                        "UPDATE `section_tbl` SET `GradeLevel` = @newGrade WHERE `GradeLevel` = @oldGrade", con)
+                        "UPDATE `section_tbl` SET `GradeLevel` = @newGrade WHERE `Grade` = @oldGrade", con)
 
                     updateSection.Parameters.AddWithValue("@newGrade", gradeText)
                     updateSection.Parameters.AddWithValue("@oldGrade", oldGrade)
                     updateSection.ExecuteNonQuery()
 
                     Dim updateBorrower As New MySqlCommand(
-                        "UPDATE `borrower_tbl` SET `Grade` = @newGrade WHERE `GradeLevel` = @oldGrade", con)
+                        "UPDATE `borrower_tbl` SET `Grade` = @newGrade WHERE `Grade` = @oldGrade", con)
 
                     updateBorrower.Parameters.AddWithValue("@newGrade", gradeText)
                     updateBorrower.Parameters.AddWithValue("@oldGrade", oldGrade)
@@ -230,10 +235,7 @@ Public Class Grade
                         Exit Sub
                     End If
 
-                    If grade < 1 OrElse grade > 12 Then
-                        MsgBox("Please enter a grade between 1 and 12.", vbExclamation, "Invalid Grade")
-                        Exit Sub
-                    End If
+
 
                     gradesToAdd.Add(grade)
 
@@ -294,8 +296,11 @@ Public Class Grade
 
             End If
 
+            isEditMode = False
+            oldGradeName = ""
             txtgrade.Clear()
             numupdown.Value = 0
+            btnadd.Text = "SAVE"
             DataGridView1.ClearSelection()
             DataGridView1.CurrentCell = Nothing
             refreshGrade()
@@ -321,8 +326,14 @@ Public Class Grade
             DataGridView1.ClearSelection()
             row.Selected = True
 
+            isEditMode = False
+
             txtgrade.Text = row.Cells("Grade").Value.ToString()
             numupdown.Value = 0
+
+            oldGradeName = txtgrade.Text.Trim()
+            isEditMode = True
+            btnadd.Text = "SAVE"
 
             Exit Sub
 
@@ -331,11 +342,11 @@ Public Class Grade
         If DataGridView1.Columns(e.ColumnIndex).Name = "Delete" Then
 
             Dim result = MessageBox.Show(
-        "Are you sure you want to delete this grade?",
-        "Confirm Delete",
-        MessageBoxButtons.YesNo,
-        MessageBoxIcon.Warning
-    )
+            "Are you sure you want to delete this grade?",
+            "Confirm Delete",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning
+        )
 
             If result <> DialogResult.Yes Then Exit Sub
 
@@ -347,8 +358,8 @@ Public Class Grade
                 Dim ID As Integer
 
                 If selectedRow.Cells("ID").Value Is Nothing OrElse
-           IsDBNull(selectedRow.Cells("ID").Value) OrElse
-           Not Integer.TryParse(selectedRow.Cells("ID").Value.ToString(), ID) Then
+                   IsDBNull(selectedRow.Cells("ID").Value) OrElse
+                   Not Integer.TryParse(selectedRow.Cells("ID").Value.ToString(), ID) Then
 
                     MsgBox("Invalid Grade ID.", vbCritical, "Delete Error")
                     Exit Sub
@@ -360,7 +371,7 @@ Public Class Grade
                     con.Open()
 
                     Dim sectionCom As New MySqlCommand(
-                "SELECT COUNT(*) FROM `section_tbl` WHERE `GradeLevel` = @grade", con)
+                    "SELECT COUNT(*) FROM `section_tbl` WHERE `GradeLevel` = @grade", con)
 
                     sectionCom.Parameters.AddWithValue("@grade", gradeLevel)
 
@@ -453,8 +464,11 @@ Public Class Grade
 
                 MsgBox("Grade deleted successfully.", vbInformation)
 
+                isEditMode = False
+                oldGradeName = ""
                 txtgrade.Clear()
                 numupdown.Value = 0
+                btnadd.Text = "SAVE"
                 DataGridView1.ClearSelection()
                 DataGridView1.CurrentCell = Nothing
                 refreshGrade()
@@ -495,9 +509,7 @@ Public Class Grade
                 txtgrade.Enabled = True
             End If
 
-            If numupdown.Value > 12 Then
-                numupdown.Value = 12
-            End If
+
 
         Catch
         End Try
@@ -523,6 +535,18 @@ Public Class Grade
                 dt.DefaultView.RowFilter = ""
             End If
 
+        End If
+
+    End Sub
+
+    Private Sub txtgrade_TextChanged(sender As Object, e As EventArgs) Handles txtgrade.TextChanged
+
+        If Not isEditMode Then Return
+
+        If txtgrade.Text.Trim() <> oldGradeName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
         End If
 
     End Sub

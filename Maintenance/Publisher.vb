@@ -2,6 +2,10 @@
 Imports System.Data
 
 Public Class Publisher
+
+    Private isEditMode As Boolean = False
+    Private oldPublisherName As String = ""
+
     Private Sub Publisher_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -15,6 +19,10 @@ Public Class Publisher
         Dim query As String = "SELECT * FROM `publisher_tbl`"
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, query, 2000)
         SetupGridStyle()
+        isEditMode = False
+        oldPublisherName = ""
+        txtpublisher.Clear()
+        btnadd.Text = "SAVE"
     End Sub
 
     Private Async Sub OnDatabaseUpdated()
@@ -57,7 +65,10 @@ Public Class Publisher
     End Sub
 
     Public Sub clear()
+        isEditMode = False
+        oldPublisherName = ""
         txtpublisher.Text = ""
+        btnadd.Text = "SAVE"
     End Sub
 
 
@@ -500,6 +511,8 @@ Public Class Publisher
             DataGridView1.ClearSelection()
             row.Selected = True
 
+            isEditMode = False
+
             If row.Cells("PublisherName").Value IsNot Nothing AndAlso
            Not IsDBNull(row.Cells("PublisherName").Value) Then
 
@@ -511,6 +524,10 @@ Public Class Publisher
                 txtpublisher.Text = ""
 
             End If
+
+            oldPublisherName = txtpublisher.Text.Trim()
+            isEditMode = True
+            btnadd.Text = "SAVE"
 
             txtpublisher.Focus()
 
@@ -878,6 +895,14 @@ Public Class Publisher
 
             End If
 
+        End If
+
+        If Not isEditMode Then Return
+
+        If txtpublisher.Text.Trim() <> oldPublisherName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
         End If
 
     End Sub

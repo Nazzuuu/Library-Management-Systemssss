@@ -46,6 +46,7 @@ Partial Class Section
         Dim CustomizableEdges17 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges18 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Guna2GradientPanel1 = New Guna.UI2.WinForms.Guna2GradientPanel()
+        Label2 = New Label()
         cbfilter = New ComboBox()
         Label1 = New Label()
         btnclear = New Guna.UI2.WinForms.Guna2Button()
@@ -66,7 +67,6 @@ Partial Class Section
         Guna2GradientPanel2 = New Guna.UI2.WinForms.Guna2GradientPanel()
         Label12 = New Label()
         Label13 = New Label()
-        Label2 = New Label()
         Guna2GradientPanel1.SuspendLayout()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
         CType(DataGridView1, ComponentModel.ISupportInitialize).BeginInit()
@@ -96,6 +96,17 @@ Partial Class Section
         Guna2GradientPanel1.ShadowDecoration.CustomizableEdges = CustomizableEdges14
         Guna2GradientPanel1.Size = New Size(778, 192)
         Guna2GradientPanel1.TabIndex = 22
+        ' 
+        ' Label2
+        ' 
+        Label2.AutoSize = True
+        Label2.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        Label2.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        Label2.Location = New Point(543, 65)
+        Label2.Name = "Label2"
+        Label2.Size = New Size(60, 16)
+        Label2.TabIndex = 72
+        Label2.Text = "Section:"
         ' 
         ' cbfilter
         ' 
@@ -129,7 +140,7 @@ Partial Class Section
         btnclear.FillColor = Color.Empty
         btnclear.Font = New Font("Tahoma", 11.25F, FontStyle.Bold)
         btnclear.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        btnclear.Location = New Point(189, 140)
+        btnclear.Location = New Point(199, 140)
         btnclear.Name = "btnclear"
         btnclear.ShadowDecoration.CustomizableEdges = CustomizableEdges2
         btnclear.Size = New Size(136, 27)
@@ -204,7 +215,7 @@ Partial Class Section
         btnadd.Location = New Point(23, 140)
         btnadd.Name = "btnadd"
         btnadd.ShadowDecoration.CustomizableEdges = CustomizableEdges6
-        btnadd.Size = New Size(136, 27)
+        btnadd.Size = New Size(141, 27)
         btnadd.TabIndex = 0
         btnadd.Text = "SAVE"
         ' 
@@ -410,17 +421,6 @@ Partial Class Section
         Label13.Size = New Size(296, 16)
         Label13.TabIndex = 107
         Label13.Text = "Select Row before clicking [Edit] or [Delete]."
-        ' 
-        ' Label2
-        ' 
-        Label2.AutoSize = True
-        Label2.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
-        Label2.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label2.Location = New Point(543, 65)
-        Label2.Name = "Label2"
-        Label2.Size = New Size(60, 16)
-        Label2.TabIndex = 72
-        Label2.Text = "Section:"
         ' 
         ' Section
         ' 

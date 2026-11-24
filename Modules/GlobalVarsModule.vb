@@ -218,7 +218,7 @@ Module GlobalVarsModule
                 End If
             Next
 
-            ' Ang mga notice na na-email na bago pa magkaroon ng SMS ay minamarkahang tapos na para hindi sila ma-text nang sabay-sabay.
+
             If smsColMissing Then
                 Try
                     Using smsMig As New MySqlCommand("UPDATE `inbox_tbl` SET `SmsSent` = 1 WHERE `IsSent` = 1", con)
@@ -228,8 +228,7 @@ Module GlobalVarsModule
                 End Try
             End If
 
-            ' Dati pang mga record (bago pa magkaroon ng NoticeType) ay puro OVERDUE notice lang.
-            ' Minamarkahan sila para hindi ma-resend ang overdue notice sa mga dati nang na-notify.
+
             Try
                 Using mig As New MySqlCommand("UPDATE `inbox_tbl` SET `NoticeType` = 'OVERDUE' " &
                                               "WHERE `NoticeType` IS NULL " &
@@ -259,7 +258,11 @@ Module GlobalVarsModule
     End Function
 
 
+
+    Private isCapitalizing As Boolean = False
+
     Public Sub CapitalizeFirstLetter_ControlTextChanged(sender As Object, e As EventArgs)
+        If isCapitalizing Then Return
         Dim ctrl As Control = TryCast(sender, Control)
         If ctrl Is Nothing Then Return
         If Not String.IsNullOrEmpty(ctrl.Name) AndAlso ctrl.Name.ToLower().Contains("email") Then Return
@@ -267,9 +270,15 @@ Module GlobalVarsModule
     End Sub
 
     Public Sub CapitalizeFirstLetter(ctrl As Control)
+        If isCapitalizing Then Return
         Try
             If ctrl Is Nothing Then Return
             If Not String.IsNullOrEmpty(ctrl.Name) AndAlso ctrl.Name.ToLower().Contains("email") Then Return
+
+
+            Dim cmb As ComboBox = TryCast(ctrl, ComboBox)
+            If cmb IsNot Nothing AndAlso cmb.DropDownStyle = ComboBoxStyle.DropDownList Then Return
+
             Dim textProp = ctrl.GetType().GetProperty("Text")
             If textProp Is Nothing Then Return
 
@@ -303,19 +312,25 @@ Module GlobalVarsModule
             End If
 
             If Not newText.Equals(original) Then
-                textProp.SetValue(ctrl, newText)
 
-
+                isCapitalizing = True
                 Try
-                    If selStartProp IsNot Nothing Then selStartProp.SetValue(ctrl, selStart)
-                    If selLenProp IsNot Nothing Then selLenProp.SetValue(ctrl, selLen)
-                    If TypeOf ctrl Is TextBoxBase Then
-                        Dim tb = DirectCast(ctrl, TextBoxBase)
-                        tb.SelectionStart = selStart
-                        tb.SelectionLength = selLen
-                    End If
-                Catch
+                    textProp.SetValue(ctrl, newText)
+
+                    Try
+                        If selStartProp IsNot Nothing Then selStartProp.SetValue(ctrl, selStart)
+                        If selLenProp IsNot Nothing Then selLenProp.SetValue(ctrl, selLen)
+                        If TypeOf ctrl Is TextBoxBase Then
+                            Dim tb = DirectCast(ctrl, TextBoxBase)
+                            tb.SelectionStart = selStart
+                            tb.SelectionLength = selLen
+                        End If
+                    Catch
+                    End Try
+                Finally
+                    isCapitalizing = False
                 End Try
+
             End If
         Catch
         End Try

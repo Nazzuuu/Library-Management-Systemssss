@@ -5,6 +5,11 @@ Public Class Supplier
 
     Private selectedSupplierID As Integer = 0
 
+    Private isEditMode As Boolean = False
+    Private oldSupplierName As String = ""
+    Private oldAddressName As String = ""
+    Private oldContactName As String = ""
+
     Private Sub Supplier_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -149,9 +154,16 @@ Public Class Supplier
 
     Public Sub clear()
 
+        isEditMode = False
+        oldSupplierName = ""
+        oldAddressName = ""
+        oldContactName = ""
+
         txtaddress.Text = ""
         txtcontact.Text = ""
         txtsupplier.Text = ""
+
+        btnadd.Text = "SAVE"
 
     End Sub
 
@@ -988,6 +1000,8 @@ Public Class Supplier
                 selectedSupplierID =
                     Convert.ToInt32(row.Cells("ID").Value)
 
+                isEditMode = False
+
                 txtsupplier.Text =
                     row.Cells("SupplierName").Value.ToString()
 
@@ -996,6 +1010,12 @@ Public Class Supplier
 
                 txtcontact.Text =
                     row.Cells("ContactNumber").Value.ToString()
+
+                oldSupplierName = txtsupplier.Text.Trim()
+                oldAddressName = txtaddress.Text.Trim()
+                oldContactName = txtcontact.Text.Trim()
+                isEditMode = True
+                btnadd.Text = "SAVE"
 
                 DataGridView1.ClearSelection()
                 row.Selected = True
@@ -1342,6 +1362,16 @@ Public Class Supplier
     End Sub
 
 
+    Private Sub txtaddress_TextChanged(
+        sender As Object,
+        e As EventArgs
+    ) Handles txtaddress.TextChanged
+
+        UpdateSaveButtonText()
+
+    End Sub
+
+
     Private Sub txtaddress_Validating(
         sender As Object,
         e As System.ComponentModel.CancelEventArgs
@@ -1451,6 +1481,16 @@ Public Class Supplier
     End Sub
 
 
+    Private Sub txtcontact_TextChangedEditMode(
+        sender As Object,
+        e As EventArgs
+    ) Handles txtcontact.TextChanged
+
+        UpdateSaveButtonText()
+
+    End Sub
+
+
     Private Sub txtsearch_KeyDown(
         sender As Object,
         e As KeyEventArgs
@@ -1553,6 +1593,27 @@ Public Class Supplier
                 txtsupplier.SelectionStart = 0
 
             End If
+
+        End If
+
+        UpdateSaveButtonText()
+
+    End Sub
+
+
+    Private Sub UpdateSaveButtonText()
+
+        If Not isEditMode Then Return
+
+        If txtsupplier.Text.Trim() <> oldSupplierName OrElse
+           txtaddress.Text.Trim() <> oldAddressName OrElse
+           txtcontact.Text.Trim() <> oldContactName Then
+
+            btnadd.Text = "SAVE UPDATE"
+
+        Else
+
+            btnadd.Text = "SAVE"
 
         End If
 

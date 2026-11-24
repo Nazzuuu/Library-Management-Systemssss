@@ -6,6 +6,12 @@ Public Class Section
 
     Private selectedSectionID As Integer = 0
 
+    Private isEditMode As Boolean = False
+    Private oldDeptName As String = ""
+    Private oldGradeName As String = ""
+    Private oldSectionName As String = ""
+    Private oldStrandName As String = ""
+
 
     Private Function NormalizeDept(ByVal d As String) As String
         If String.IsNullOrWhiteSpace(d) Then Return ""
@@ -35,6 +41,45 @@ Public Class Section
         End Select
         Return False
     End Function
+
+
+    Private Function GradeNumber(ByVal g As String) As Integer
+        If String.IsNullOrWhiteSpace(g) Then Return 0
+        Dim digits As String = System.Text.RegularExpressions.Regex.Replace(g, "[^0-9]", "")
+        Dim n As Integer = 0
+        Integer.TryParse(digits, n)
+        Return n
+    End Function
+
+
+    Private Function UsesStrand(ByVal g As String) As Boolean
+        Return GradeNumber(g) >= 11
+    End Function
+
+
+    Private Sub UpdateStrandState()
+
+        Dim g As String = ""
+        If cbgrade.SelectedIndex <> -1 Then
+            g = cbgrade.GetItemText(cbgrade.SelectedItem)
+        End If
+
+        If UsesStrand(g) Then
+
+            If cbstrand.DataSource Is Nothing Then
+                cbstrandsu()
+            End If
+
+            cbstrand.Enabled = True
+
+        Else
+
+            cbstrand.SelectedIndex = -1
+            cbstrand.Enabled = False
+
+        End If
+
+    End Sub
 
     Private Sub Section_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
@@ -425,51 +470,6 @@ Public Class Section
         End If
 
 
-        If IsJHS(dept) OrElse IsElementary(dept) Then
-
-            secs = txtsection.Text.Trim
-            strand = ""
-
-            If String.IsNullOrWhiteSpace(secs) Then
-
-                MsgBox(
-                    "Please fill in the required fields.",
-                    vbExclamation,
-                    "Missing Information")
-
-                Exit Sub
-
-            End If
-
-            entryDescription =
-                $"Department: {dept}, Grade Level: {grade}, Section: {secs}"
-
-
-        ElseIf IsSHS(dept) Then
-
-            secs = ""
-
-            If cbstrand.SelectedIndex <> -1 Then
-                strand = cbstrand.GetItemText(cbstrand.SelectedItem)
-            End If
-
-            If String.IsNullOrWhiteSpace(strand) Then
-
-                MsgBox(
-                    "Please fill in the required fields.",
-                    vbExclamation,
-                    "Missing Information")
-
-                Exit Sub
-
-            End If
-
-            entryDescription =
-                $"Department: {dept}, Grade Level: {grade}, Strand: {strand}"
-
-        End If
-
-
         If String.IsNullOrWhiteSpace(dept) OrElse
            String.IsNullOrWhiteSpace(grade) Then
 
@@ -479,6 +479,48 @@ Public Class Section
                 "Missing Information")
 
             Exit Sub
+
+        End If
+
+        secs = txtsection.Text.Trim()
+
+        If String.IsNullOrWhiteSpace(secs) Then
+
+            MsgBox(
+                "Please enter the Section.",
+                vbExclamation,
+                "Missing Information")
+
+            Exit Sub
+
+        End If
+
+        If UsesStrand(grade) Then
+
+            If cbstrand.SelectedIndex <> -1 Then
+                strand = cbstrand.GetItemText(cbstrand.SelectedItem)
+            End If
+
+            If String.IsNullOrWhiteSpace(strand) Then
+
+                MsgBox(
+                    "Please select a Strand.",
+                    vbExclamation,
+                    "Missing Information")
+
+                Exit Sub
+
+            End If
+
+            entryDescription =
+                $"Department: {dept}, Grade Level: {grade}, Strand: {strand}, Section: {secs}"
+
+        Else
+
+            strand = ""
+
+            entryDescription =
+                $"Department: {dept}, Grade Level: {grade}, Section: {secs}"
 
         End If
 
@@ -524,10 +566,10 @@ Public Class Section
 
                 Dim oldEntry As String = ""
 
-                If IsSHS(oldDept) Then
+                If UsesStrand(oldGrade) Then
 
                     oldEntry =
-                        $"Dept: {oldDept}, Grade: {oldGrade}, Strand: {oldStrand}"
+                        $"Dept: {oldDept}, Grade: {oldGrade}, Strand: {oldStrand}, Section: {oldSecs}"
 
                 Else
 
@@ -613,22 +655,25 @@ Public Class Section
 
                 Dim comsss As New MySqlCommand("", con)
 
-
-                If IsSHS(oldDept) Then
+                If UsesStrand(oldGrade) Then
 
                     comsss.CommandText =
                         "UPDATE `borrower_tbl` SET " &
                         "`Department` = @newDept, " &
                         "`Grade` = @newGrade, " &
                         "`Strand` = @newStrand, " &
-                        "`Section` = NULL " &
+                        "`Section` = @newSection " &
                         "WHERE `Department` = @oldDept " &
                         "AND `Grade` = @oldGrade " &
-                        "AND `Strand` = @oldStrand"
+                        "AND `Strand` = @oldStrand " &
+                        "AND `Section` <=> @oldSection"
 
                     comsss.Parameters.AddWithValue(
                         "@newStrand",
-                        newStrand)
+                        If(
+                            String.IsNullOrWhiteSpace(newStrand),
+                            CType(DBNull.Value, Object),
+                            newStrand))
 
                     comsss.Parameters.AddWithValue(
                         "@oldStrand",
@@ -646,16 +691,22 @@ Public Class Section
                         "AND `Grade` = @oldGrade " &
                         "AND `Section` = @oldSection"
 
-                    comsss.Parameters.AddWithValue(
-                        "@newSection",
-                        newSecs)
-
-                    comsss.Parameters.AddWithValue(
-                        "@oldSection",
-                        oldSecs)
-
                 End If
 
+
+                comsss.Parameters.AddWithValue(
+                    "@newSection",
+                    If(
+                        String.IsNullOrWhiteSpace(newSecs),
+                        CType(DBNull.Value, Object),
+                        newSecs))
+
+                comsss.Parameters.AddWithValue(
+                    "@oldSection",
+                    If(
+                        String.IsNullOrWhiteSpace(oldSecs),
+                        CType(DBNull.Value, Object),
+                        oldSecs))
 
                 comsss.Parameters.AddWithValue(
                     "@newDept",
@@ -864,31 +915,17 @@ Public Class Section
 
         Dim query As String = ""
         Dim count As Integer = 0
-        Dim useSection As Boolean = IsJHS(dept) OrElse IsElementary(dept)
-        Dim useStrand As Boolean = IsSHS(dept)
+        Dim useStrand As Boolean = UsesStrand(grade)
 
 
-        If useSection Then
+        query =
+            "SELECT COUNT(*) FROM `section_tbl` " &
+            "WHERE `Department` = @dept " &
+            "AND `GradeLevel` = @grade " &
+            "AND `Section` = @section"
 
-            query =
-                "SELECT COUNT(*) FROM `section_tbl` " &
-                "WHERE `Department` = @dept " &
-                "AND `GradeLevel` = @grade " &
-                "AND `Section` = @section"
-
-        ElseIf useStrand Then
-
-            query =
-                "SELECT COUNT(*) FROM `section_tbl` " &
-                "WHERE `Department` = @dept " &
-                "AND `GradeLevel` = @grade " &
-                "AND `Strand` = @strand"
-
-        End If
-
-
-        If String.IsNullOrWhiteSpace(query) Then
-            Return False
+        If useStrand Then
+            query &= " AND `Strand` = @strand"
         End If
 
 
@@ -908,14 +945,12 @@ Public Class Section
                 "@grade",
                 grade)
 
+            com.Parameters.AddWithValue(
+                "@section",
+                section)
 
-            If useSection Then
 
-                com.Parameters.AddWithValue(
-                    "@section",
-                    section)
-
-            ElseIf useStrand Then
+            If useStrand Then
 
                 com.Parameters.AddWithValue(
                     "@strand",
@@ -964,33 +999,18 @@ Public Class Section
 
         Dim query As String = ""
         Dim count As Integer = 0
-        Dim useSection As Boolean = IsJHS(dept) OrElse IsElementary(dept)
-        Dim useStrand As Boolean = IsSHS(dept)
+        Dim useStrand As Boolean = UsesStrand(grade)
 
 
-        If useSection Then
+        query =
+            "SELECT COUNT(*) FROM `section_tbl` " &
+            "WHERE `Department` = @dept " &
+            "AND `GradeLevel` = @grade " &
+            "AND `Section` = @section " &
+            "AND `ID` <> @currentID"
 
-            query =
-                "SELECT COUNT(*) FROM `section_tbl` " &
-                "WHERE `Department` = @dept " &
-                "AND `GradeLevel` = @grade " &
-                "AND `Section` = @section " &
-                "AND `ID` <> @currentID"
-
-        ElseIf useStrand Then
-
-            query =
-                "SELECT COUNT(*) FROM `section_tbl` " &
-                "WHERE `Department` = @dept " &
-                "AND `GradeLevel` = @grade " &
-                "AND `Strand` = @strand " &
-                "AND `ID` <> @currentID"
-
-        End If
-
-
-        If String.IsNullOrWhiteSpace(query) Then
-            Return False
+        If useStrand Then
+            query &= " AND `Strand` = @strand"
         End If
 
 
@@ -1011,17 +1031,15 @@ Public Class Section
                 grade)
 
             com.Parameters.AddWithValue(
+                "@section",
+                section)
+
+            com.Parameters.AddWithValue(
                 "@currentID",
                 currentID)
 
 
-            If useSection Then
-
-                com.Parameters.AddWithValue(
-                    "@section",
-                    section)
-
-            ElseIf useStrand Then
+            If useStrand Then
 
                 com.Parameters.AddWithValue(
                     "@strand",
@@ -1109,6 +1127,8 @@ Public Class Section
 
             selectedSectionID = ID
 
+            isEditMode = False
+
 
             Dim deptValue As String =
                 SafeCellValue(
@@ -1151,34 +1171,25 @@ Public Class Section
                 cbgrade.Text =
                     gradeValue
 
-
-                If IsJHS(deptValue) OrElse IsElementary(deptValue) Then
-
-                    txtsection.Visible = True
-                    txtsection.Enabled = True
-
-                    cbstrand.Visible = False
-                    cbstrand.Enabled = False
+                UpdateStrandState()
 
 
+                txtsection.Visible = True
+                txtsection.Enabled = True
+                txtsection.Text = sectionValue
 
-                    txtsection.Text =
-                        sectionValue
+                lbl_sectionandstrand.Text = "Section:"
 
-
-                ElseIf IsSHS(deptValue) Then
-
-                    txtsection.Visible = True
-                    txtsection.Enabled = True
+                If UsesStrand(gradeValue) Then
 
                     cbstrand.Visible = True
                     cbstrand.Enabled = True
+                    cbstrand.Text = strandValue
 
-                    lbl_sectionandstrand.Text =
-                        "Strand:"
+                Else
 
-                    cbstrand.Text =
-                        strandValue
+                    cbstrand.Visible = False
+                    cbstrand.Enabled = False
 
                 End If
 
@@ -1194,6 +1205,20 @@ Public Class Section
                         row.Cells("Edit")
 
                 End If
+
+
+                oldDeptName = deptValue
+                oldGradeName = gradeValue
+                oldSectionName = sectionValue
+
+                If UsesStrand(gradeValue) Then
+                    oldStrandName = strandValue
+                Else
+                    oldStrandName = ""
+                End If
+
+                isEditMode = True
+                btnadd.Text = "SAVE"
 
 
             Catch ex As Exception
@@ -1277,10 +1302,10 @@ Public Class Section
             Dim deleteDescription As String
 
 
-            If IsSHS(dept) Then
+            If UsesStrand(grade) Then
 
                 deleteDescription =
-                    $"Department: {dept}, Grade Level: {grade}, Strand: {strand}"
+                    $"Department: {dept}, Grade Level: {grade}, Strand: {strand}, Section: {section}"
 
             Else
 
@@ -1315,7 +1340,7 @@ Public Class Section
                 Dim borrowerQuery As New MySqlCommand("", con)
 
 
-                If IsJHS(dept) OrElse IsElementary(dept) Then
+                If Not UsesStrand(grade) Then
 
                     borrowerQuery.CommandText =
                         "SELECT COUNT(*) FROM `borrower_tbl` " &
@@ -1337,13 +1362,15 @@ Public Class Section
                         section)
 
 
-                ElseIf IsSHS(dept) Then
+                Else
+
 
                     borrowerQuery.CommandText =
                         "SELECT COUNT(*) FROM `borrower_tbl` " &
                         "WHERE Department = @dept " &
                         "AND Grade = @grade " &
-                        "AND Strand = @strand"
+                        "AND Strand = @strand " &
+                        "AND Section <=> @section"
 
 
                     borrowerQuery.Parameters.AddWithValue(
@@ -1357,6 +1384,13 @@ Public Class Section
                     borrowerQuery.Parameters.AddWithValue(
                         "@strand",
                         strand)
+
+                    borrowerQuery.Parameters.AddWithValue(
+                        "@section",
+                        If(
+                            String.IsNullOrWhiteSpace(section),
+                            CType(DBNull.Value, Object),
+                            section))
 
                 End If
 
@@ -1565,6 +1599,69 @@ Public Class Section
     End Sub
 
 
+    Private Sub txtsection_TextChanged(
+        sender As Object,
+        e As EventArgs
+    ) Handles txtsection.TextChanged
+
+        UpdateSaveButtonText()
+
+    End Sub
+
+
+    Private Sub cbstrand_SelectedIndexChanged(
+        sender As Object,
+        e As EventArgs
+    ) Handles cbstrand.SelectedIndexChanged
+
+        UpdateSaveButtonText()
+
+    End Sub
+
+
+    Private Sub UpdateSaveButtonText()
+
+        If Not isEditMode Then Return
+
+        Dim dept As String = ""
+        Dim grade As String = ""
+        Dim secs As String = ""
+        Dim strand As String = ""
+
+        If cbdepartment.SelectedIndex <> -1 Then
+            dept = cbdepartment.GetItemText(cbdepartment.SelectedItem)
+        End If
+
+        If cbgrade.SelectedIndex <> -1 Then
+            grade = cbgrade.GetItemText(cbgrade.SelectedItem)
+        End If
+
+        secs = txtsection.Text.Trim()
+
+        If UsesStrand(grade) Then
+
+            If cbstrand.SelectedIndex <> -1 Then
+                strand = cbstrand.GetItemText(cbstrand.SelectedItem)
+            End If
+
+        End If
+
+        If dept <> oldDeptName OrElse
+           grade <> oldGradeName OrElse
+           secs <> oldSectionName OrElse
+           strand <> oldStrandName Then
+
+            btnadd.Text = "SAVE UPDATE"
+
+        Else
+
+            btnadd.Text = "SAVE"
+
+        End If
+
+    End Sub
+
+
     Private Sub txtsearch_KeyDown(
         sender As Object,
         e As KeyEventArgs
@@ -1684,6 +1781,7 @@ Public Class Section
             cbgrade.Enabled = False
             txtsection.Enabled = False
             cbstrand.Enabled = False
+            UpdateSaveButtonText()
             Exit Sub
 
         End If
@@ -1708,12 +1806,9 @@ Public Class Section
             txtsection.Visible = True
             cbstrand.Visible = True
 
-            Dim hasStrand As Boolean = IsSHS(selectedDept)
-            cbstrand.Enabled = hasStrand
 
-            If Not hasStrand Then
-                cbstrand.Text = ""
-            End If
+            cbstrand.Enabled = False
+            cbstrand.Text = ""
 
 
             If IsJHS(selectedDept) Then
@@ -1817,6 +1912,8 @@ Public Class Section
 
         End If
 
+        UpdateSaveButtonText()
+
     End Sub
 
 
@@ -1836,6 +1933,13 @@ Public Class Section
 
 
     Public Sub clearlahat()
+
+        isEditMode = False
+        oldDeptName = ""
+        oldGradeName = ""
+        oldSectionName = ""
+        oldStrandName = ""
+        btnadd.Text = "SAVE"
 
         cbdepartment.DataSource = Nothing
         cbgrade.DataSource = Nothing
@@ -1888,14 +1992,10 @@ Public Class Section
 
         If cbgrade.SelectedIndex <> -1 Then
 
-            Dim selectedDept =
-                cbdepartment.GetItemText(
-                    cbdepartment.SelectedItem)
-
-
             txtsection.Enabled = True
 
-            cbstrand.Enabled = IsSHS(selectedDept)
+
+            UpdateStrandState()
 
         Else
 
@@ -1903,6 +2003,8 @@ Public Class Section
             cbstrand.Enabled = False
 
         End If
+
+        UpdateSaveButtonText()
 
     End Sub
 
@@ -2000,35 +2102,7 @@ Public Class Section
                 cbgrade.Text =
                     gradeValue
 
-
-                If IsJHS(deptValue) OrElse IsElementary(deptValue) Then
-
-                    txtsection.Visible = True
-                    cbstrand.Visible = False
-
-                    txtsection.Text =
-                        sectionValue
-
-                    txtsection.Enabled = True
-                    cbstrand.Enabled = False
-
-
-                ElseIf IsSHS(deptValue) Then
-
-                    cbstrand.Visible = True
-                    txtsection.Visible = False
-
-                    lbl_sectionandstrand.Text =
-                        "Strand:"
-
-                    cbstrand.Text =
-                        strandValue
-
-                    cbstrand.Enabled = True
-                    txtsection.Enabled = False
-
-                End If
-
+                UpdateStrandState()
 
             Else
 
@@ -2045,36 +2119,29 @@ Public Class Section
                 cbgrade.Text =
                     gradeValue
 
+                UpdateStrandState()
 
-                If IsJHS(deptValue) OrElse IsElementary(deptValue) Then
-
-                    txtsection.Visible = True
-                    cbstrand.Visible = False
+            End If
 
 
+            ' UPDATED: Section textbox ay laging visible at may laman (pati Grade 11/12).
+            ' Strand combobox ay lalabas lang kapag Grade 11+
+            txtsection.Visible = True
+            txtsection.Enabled = True
+            txtsection.Text = sectionValue
 
-                    txtsection.Text =
-                        sectionValue
+            lbl_sectionandstrand.Text = "Section:"
 
-                    txtsection.Enabled = True
-                    cbstrand.Enabled = False
+            If UsesStrand(gradeValue) Then
 
+                cbstrand.Visible = True
+                cbstrand.Enabled = True
+                cbstrand.Text = strandValue
 
-                ElseIf IsSHS(deptValue) Then
+            Else
 
-                    cbstrand.Visible = True
-                    txtsection.Visible = False
-
-                    lbl_sectionandstrand.Text =
-                        "Strand:"
-
-                    cbstrand.Text =
-                        strandValue
-
-                    cbstrand.Enabled = True
-                    txtsection.Enabled = False
-
-                End If
+                cbstrand.Visible = False
+                cbstrand.Enabled = False
 
             End If
 

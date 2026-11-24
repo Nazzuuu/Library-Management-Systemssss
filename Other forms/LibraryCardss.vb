@@ -80,7 +80,11 @@ Public Class LibraryCardss
 
                 Dim frm As New LibraryCardPreview()
                 Try
-                    frm.LoadPreview(borrowerType, PictureBox2.Image, lblname.Text, identifier, lbldepartment.Text, librarianName)
+                    Dim grade As String = If(String.IsNullOrWhiteSpace(lblgrade.Text) OrElse lblgrade.Text = "..", "N/A", lblgrade.Text.Trim())
+                    Dim section As String = If(String.IsNullOrWhiteSpace(lblsection.Text) OrElse lblsection.Text = "..", "N/A", lblsection.Text.Trim())
+                    Dim strand As String = If(String.IsNullOrWhiteSpace(lblstrand.Text) OrElse lblstrand.Text = "..", "N/A", lblstrand.Text.Trim())
+
+                    frm.LoadPreview(borrowerType, PictureBox2.Image, lblname.Text, identifier, lbldepartment.Text, librarianName, grade, section, strand)
 
 
                     Try
@@ -942,9 +946,9 @@ Public Class LibraryCardss
 
                 selectedEmployeeNo = If(String.IsNullOrWhiteSpace(frm.SelectedEmployeeNo), "..", frm.SelectedEmployeeNo)
                 lbldepartment.Text = If(String.IsNullOrWhiteSpace(frm.SelectedDepartment), "..", frm.SelectedDepartment)
-                lblgrade.Text = If(String.IsNullOrWhiteSpace(frm.SelectedGrade), "..", frm.SelectedGrade)
-                lblsection.Text = If(String.IsNullOrWhiteSpace(frm.SelectedSection), "..", frm.SelectedSection)
-                lblstrand.Text = If(String.IsNullOrWhiteSpace(frm.SelectedStrand), "..", frm.SelectedStrand)
+                lblgrade.Text = If(String.IsNullOrWhiteSpace(frm.SelectedGrade), "N/A", frm.SelectedGrade.Trim())
+                lblsection.Text = If(String.IsNullOrWhiteSpace(frm.SelectedSection), "N/A", frm.SelectedSection.Trim())
+                lblstrand.Text = If(String.IsNullOrWhiteSpace(frm.SelectedStrand), "N/A", frm.SelectedStrand.Trim())
 
                 Dim fullname As String = String.Join(" ", New String() {frm.SelectedFirstName, frm.SelectedMiddleInitial, frm.SelectedLastName}.Where(Function(s) Not String.IsNullOrWhiteSpace(s))).Trim()
                 If String.IsNullOrWhiteSpace(fullname) Then fullname = ".."

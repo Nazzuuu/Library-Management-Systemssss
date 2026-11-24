@@ -4,6 +4,11 @@ Imports System.Security
 Imports MySql.Data.MySqlClient
 
 Public Class Department
+
+    Private isEditMode As Boolean = False
+    Private oldDepartmentName As String = ""
+    Private editDepartmentID As Integer = 0 ' ADDED
+
     Private Sub Department_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         TopMost = True
         Me.Refresh()
@@ -96,7 +101,12 @@ Public Class Department
 
         activeMain.MaintenanceToolStripMenuItem.ShowDropDown()
         activeMain.MaintenanceToolStripMenuItem.ForeColor = Color.Gray
+
+        isEditMode = False
+        oldDepartmentName = ""
+        editDepartmentID = 0 ' ADDED
         txtdepartment.Text = ""
+        btnadd.Text = "SAVE"
 
     End Sub
 
@@ -105,6 +115,7 @@ Public Class Department
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
         Dim deps As String = txtdepartment.Text.Trim()
         Dim newID As Integer = 0
+        Dim keepEditState As Boolean = False ' ADDED (para hindi mawala ang edit mode kapag may validation error)
 
         If String.IsNullOrWhiteSpace(deps) Then
             MsgBox("Please fill in the required fields.", vbExclamation, "Missing Information")
@@ -114,66 +125,148 @@ Public Class Department
         Try
             con.Open()
 
-            Dim command As New MySqlCommand(
-            "SELECT COUNT(*) FROM `department_tbl` WHERE `Department` = @department",
-            con)
+            If isEditMode Then ' ADDED (UPDATE na ang gagawin kapag edit mode)
 
-            command.Parameters.AddWithValue("@department", deps)
+                If String.Equals(oldDepartmentName, deps, StringComparison.Ordinal) Then ' ADDED
+                    MsgBox("The department name is the same as the current one.", vbInformation) ' ADDED
+                    keepEditState = True ' ADDED
+                    Exit Sub ' ADDED
+                End If ' ADDED
 
-            Dim count As Integer = Convert.ToInt32(command.ExecuteScalar())
+                Dim checkCom As New MySqlCommand( ' ADDED
+                    "SELECT COUNT(*) FROM `department_tbl` WHERE `Department` = @department AND `ID` <> @id", ' ADDED
+                    con) ' ADDED
 
-            If count > 0 Then
-                MsgBox(
-                "This department already exists.",
-                vbExclamation,
-                "Duplication is not allowed.")
-                Exit Sub
+                checkCom.Parameters.AddWithValue("@department", deps) ' ADDED
+                checkCom.Parameters.AddWithValue("@id", editDepartmentID) ' ADDED
+
+                If Convert.ToInt32(checkCom.ExecuteScalar()) > 0 Then ' ADDED
+                    MsgBox("This department already exists.", vbExclamation, "Duplication is not allowed.") ' ADDED
+                    keepEditState = True ' ADDED
+                    Exit Sub ' ADDED
+                End If ' ADDED
+
+                Dim updateCom As New MySqlCommand( ' ADDED
+                    "UPDATE `department_tbl` SET `Department` = @newdepartment WHERE `ID` = @id", ' ADDED
+                    con) ' ADDED
+
+                updateCom.Parameters.AddWithValue("@newdepartment", deps) ' ADDED
+                updateCom.Parameters.AddWithValue("@id", editDepartmentID) ' ADDED
+                updateCom.ExecuteNonQuery() ' ADDED
+
+                Dim sectionUpdateCom As New MySqlCommand( ' ADDED
+                    "UPDATE `section_tbl` SET `Department` = @newdepartment WHERE `Department` = @olddepartment", ' ADDED
+                    con) ' ADDED
+
+                sectionUpdateCom.Parameters.AddWithValue("@newdepartment", deps) ' ADDED
+                sectionUpdateCom.Parameters.AddWithValue("@olddepartment", oldDepartmentName) ' ADDED
+                sectionUpdateCom.ExecuteNonQuery() ' ADDED
+
+                Dim borrowerUpdateCom As New MySqlCommand( ' ADDED
+                    "UPDATE `borrower_tbl` SET `Department` = @newdepartment WHERE `Department` = @olddepartment", ' ADDED
+                    con) ' ADDED
+
+                borrowerUpdateCom.Parameters.AddWithValue("@newdepartment", deps) ' ADDED
+                borrowerUpdateCom.Parameters.AddWithValue("@olddepartment", oldDepartmentName) ' ADDED
+                borrowerUpdateCom.ExecuteNonQuery() ' ADDED
+
+                GlobalVarsModule.LogAudit( ' ADDED
+                    actionType:="UPDATE", ' ADDED
+                    formName:="DEPARTMENT FORM", ' ADDED
+                    description:=$"Updated Department Name: {oldDepartmentName} to {deps}", ' ADDED
+                    recordID:=editDepartmentID.ToString(), ' ADDED
+                    oldValue:=oldDepartmentName, ' ADDED
+                    newValue:=deps ' ADDED
+                ) ' ADDED
+
+                For Each form In Application.OpenForms ' ADDED
+                    If TypeOf form Is AuditTrail Then ' ADDED
+                        DirectCast(form, AuditTrail).refreshaudit()
+                    End If
+
+                    If TypeOf form Is Borrower Then
+                        DirectCast(form, Borrower).cbdepts()
+                    End If
+
+                    If TypeOf form Is Section Then
+                        DirectCast(form, Section).cbdeptss()
+                    End If
+                Next
+
+                MsgBox("Department updated successfully.", vbInformation)
+
+                Department_Load(sender, e)
+
+            Else
+
+                Dim command As New MySqlCommand(
+                "SELECT COUNT(*) FROM `department_tbl` WHERE `Department` = @department",
+                con)
+
+                command.Parameters.AddWithValue("@department", deps)
+
+                Dim count As Integer = Convert.ToInt32(command.ExecuteScalar())
+
+                If count > 0 Then
+                    MsgBox(
+                    "This department already exists.",
+                    vbExclamation,
+                    "Duplication is not allowed.")
+                    Exit Sub
+                End If
+
+                Dim com As New MySqlCommand(
+                "INSERT INTO `department_tbl`(`Department`) VALUES (@department); SELECT LAST_INSERT_ID();",
+                con)
+
+                com.Parameters.AddWithValue("@department", deps)
+
+                newID = Convert.ToInt32(com.ExecuteScalar())
+
+                GlobalVarsModule.LogAudit(
+                actionType:="ADD",
+                formName:="DEPARTMENT FORM",
+                description:=$"Added new department: {deps}",
+                recordID:=newID.ToString()
+            )
+
+                For Each form In Application.OpenForms
+                    If TypeOf form Is AuditTrail Then
+                        DirectCast(form, AuditTrail).refreshaudit()
+                    End If
+                Next
+
+                For Each form In Application.OpenForms
+                    If TypeOf form Is Borrower Then
+                        Dim borrower = DirectCast(form, Borrower)
+                        borrower.cbdepts()
+                    End If
+                Next
+
+                For Each form In Application.OpenForms
+                    If TypeOf form Is Section Then
+                        Dim depsu = DirectCast(form, Section)
+                        depsu.cbdeptss()
+                    End If
+                Next
+
+                MsgBox("Department added successfully", vbInformation)
+
+                Department_Load(sender, e)
+
             End If
-
-            Dim com As New MySqlCommand(
-            "INSERT INTO `department_tbl`(`Department`) VALUES (@department); SELECT LAST_INSERT_ID();",
-            con)
-
-            com.Parameters.AddWithValue("@department", deps)
-
-            newID = Convert.ToInt32(com.ExecuteScalar())
-
-            GlobalVarsModule.LogAudit(
-            actionType:="ADD",
-            formName:="DEPARTMENT FORM",
-            description:=$"Added new department: {deps}",
-            recordID:=newID.ToString()
-        )
-
-            For Each form In Application.OpenForms
-                If TypeOf form Is AuditTrail Then
-                    DirectCast(form, AuditTrail).refreshaudit()
-                End If
-            Next
-
-            For Each form In Application.OpenForms
-                If TypeOf form Is Borrower Then
-                    Dim borrower = DirectCast(form, Borrower)
-                    borrower.cbdepts()
-                End If
-            Next
-
-            For Each form In Application.OpenForms
-                If TypeOf form Is Section Then
-                    Dim depsu = DirectCast(form, Section)
-                    depsu.cbdeptss()
-                End If
-            Next
-
-            MsgBox("Department added successfully", vbInformation)
-
-            Department_Load(sender, e)
 
         Catch ex As Exception
             MsgBox(ex.Message, vbCritical)
 
         Finally
-            txtdepartment.Clear()
+            If Not keepEditState Then
+                isEditMode = False
+                oldDepartmentName = ""
+                editDepartmentID = 0
+                txtdepartment.Clear()
+                btnadd.Text = "SAVE"
+            End If
 
             If con.State = ConnectionState.Open Then
                 con.Close()
@@ -290,7 +383,11 @@ Public Class Department
 
                     Department_Load(sender, e)
 
+                    isEditMode = False
+                    oldDepartmentName = ""
+                    editDepartmentID = 0
                     txtdepartment.Clear()
+                    btnadd.Text = "SAVE"
 
                     Dim rowCountCom As New MySqlCommand(
                         "SELECT COUNT(*) FROM `department_tbl`",
@@ -367,8 +464,15 @@ Public Class Department
             DataGridView1.CurrentCell =
             selectedRow.Cells(currentColumnIndex)
 
+            isEditMode = False ' 
+
             txtdepartment.Text =
             selectedRow.Cells("Department").Value.ToString()
+
+            editDepartmentID = CInt(selectedRow.Cells("ID").Value)
+            oldDepartmentName = txtdepartment.Text.Trim()
+            isEditMode = True
+            btnadd.Text = "SAVE"
 
             Exit Sub
 
@@ -542,7 +646,13 @@ Public Class Department
                 vbInformation)
 
 
+                isEditMode = False
+                oldDepartmentName = ""
+                editDepartmentID = 0
+
                 txtdepartment.Clear()
+
+                btnadd.Text = "SAVE"
 
 
                 refreshDepartment()
@@ -596,6 +706,19 @@ Public Class Department
                 dt.DefaultView.RowFilter = ""
             End If
 
+        End If
+
+    End Sub
+
+
+    Private Sub txtdepartment_TextChanged(sender As Object, e As EventArgs) Handles txtdepartment.TextChanged
+
+        If Not isEditMode Then Return
+
+        If txtdepartment.Text.Trim() <> oldDepartmentName Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
         End If
 
     End Sub

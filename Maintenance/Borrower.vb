@@ -16,6 +16,7 @@ Public Class Borrower
     Private isBackspacing As Boolean = False
 
     Private isEditMode As Boolean = False
+    Private editSnapshot As String = "" ' ADDED
     Private editingID As Integer = 0
     Private oldBorrowerTypeVal As String = ""
     Private oldFirstNameVal As String = ""
@@ -933,6 +934,8 @@ Public Class Borrower
     Private Sub EnterEditMode(row As DataGridViewRow)
 
         Try
+            isEditMode = False
+
             LoadRowToFields(row)
 
             editingID = Convert.ToInt32(row.Cells("ID").Value)
@@ -955,6 +958,9 @@ Public Class Borrower
             txtlrn.Enabled = rbstudent.Checked
             txtemployeeno.Enabled = rbteacher.Checked
             cbdepartment.Enabled = True
+
+            editSnapshot = GetFieldsSnapshot()
+            btnadd.Text = "SAVE"
 
         Catch ex As Exception
             MessageBox.Show("Error loading record: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -2175,6 +2181,7 @@ Public Class Borrower
 
 
         isEditMode = False
+        editSnapshot = "" ' ADDED
         editingID = 0
         oldBorrowerTypeVal = ""
         oldFirstNameVal = ""
@@ -2226,6 +2233,51 @@ Public Class Borrower
         txtlrn.Enabled = False
         txtcontactnumber.Enabled = False
         CheckBox1.Enabled = False
+
+        btnadd.Text = "SAVE"
+    End Sub
+
+
+
+    Private Function GetFieldsSnapshot() As String
+        Return String.Join("|",
+            rbstudent.Checked.ToString(),
+            rbteacher.Checked.ToString(),
+            txtfname.Text.Trim(),
+            txtmname.Text.Trim(),
+            CheckBox1.Checked.ToString(),
+            txtlname.Text.Trim(),
+            txtlrn.Text.Trim(),
+            txtemployeeno.Text.Trim(),
+            txtcontactnumber.Text.Trim(),
+            cbdepartment.Text.Trim(),
+            cbgrade.Text.Trim(),
+            cbstrand.Text.Trim(),
+            cbsection.Text.Trim())
+    End Function
+
+
+    Private Sub EditFields_Changed(sender As Object, e As EventArgs) Handles txtfname.TextChanged,
+                                                                             txtmname.TextChanged,
+                                                                             txtlname.TextChanged,
+                                                                             txtlrn.TextChanged,
+                                                                             txtemployeeno.TextChanged,
+                                                                             txtcontactnumber.TextChanged,
+                                                                             cbdepartment.TextChanged,
+                                                                             cbgrade.TextChanged,
+                                                                             cbstrand.TextChanged,
+                                                                             cbsection.TextChanged,
+                                                                             CheckBox1.CheckedChanged,
+                                                                             rbstudent.CheckedChanged,
+                                                                             rbteacher.CheckedChanged
+
+        If Not isEditMode Then Return
+
+        If GetFieldsSnapshot() <> editSnapshot Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
+        End If
 
     End Sub
 

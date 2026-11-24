@@ -45,6 +45,9 @@ Public Class Book
     Private skipRestoreTimer As System.Windows.Forms.Timer
     Private autoRefreshBooksRunning As Boolean = False
 
+    Private isEditMode As Boolean = False
+    Private editSnapshot As String = ""
+
 
     Private Sub Book_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
@@ -150,7 +153,13 @@ Public Class Book
                     skipRestoreTimer.Start()
                 End If
 
+                isEditMode = False ' ADDED (para hindi mag-fire ang pagpalit ng text habang nilo-load ang row)
+
                 ApplyRowToFields(selectedRow)
+
+                editSnapshot = GetFieldsSnapshot() ' ADDED (kinukuha ang orihinal na laman ng mga fields)
+                isEditMode = True ' ADDED
+                btnadd.Text = "SAVE" ' ADDED (SAVE muna hangga't walang binabago)
 
                 rbgenerate.Enabled = False
 
@@ -1343,6 +1352,9 @@ Public Class Book
 
     Public Sub clear()
 
+        isEditMode = False ' ADDED
+        editSnapshot = "" ' ADDED
+
         txtisbn.Text = ""
         txtbooktitle.Text = ""
         txtyearr.Text = ""
@@ -1370,6 +1382,40 @@ Public Class Book
         DataGridView1.ClearSelection()
         chkauthor.Checked = False
         cbauthor.Enabled = True
+
+        btnadd.Text = "SAVE"
+    End Sub
+
+
+    Private Function GetFieldsSnapshot() As String
+        Return String.Join("|",
+            txtbooktitle.Text.Trim(),
+            txtisbn.Text.Trim(),
+            txtyearr.Text.Trim(),
+            chkauthor.Checked.ToString(),
+            cbauthor.Text.Trim(),
+            cbgenre.Text.Trim(),
+            cbpublisher.Text.Trim(),
+            cblanguage.Text.Trim())
+    End Function
+
+    Private Sub EditFields_Changed(sender As Object, e As EventArgs) Handles txtbooktitle.TextChanged,
+                                                                             txtisbn.TextChanged,
+                                                                             txtyearr.TextChanged,
+                                                                             cbauthor.TextChanged,
+                                                                             cbgenre.TextChanged,
+                                                                             cbpublisher.TextChanged,
+                                                                             cblanguage.TextChanged,
+                                                                             chkauthor.CheckedChanged
+
+        If Not isEditMode Then Return
+
+        If GetFieldsSnapshot() <> editSnapshot Then
+            btnadd.Text = "SAVE UPDATE"
+        Else
+            btnadd.Text = "SAVE"
+        End If
+
     End Sub
 
 
