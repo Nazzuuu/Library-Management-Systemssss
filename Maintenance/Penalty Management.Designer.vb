@@ -1,4 +1,4 @@
-﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
+<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class Penalty_Management
     Inherits System.Windows.Forms.Form
 
@@ -47,6 +47,7 @@ Partial Class Penalty_Management
         Dim CustomizableEdges18 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Label1 = New Label()
         Guna2GradientPanel1 = New Guna.UI2.WinForms.Guna2GradientPanel()
+        rbTeacher = New RadioButton()
         btnclear = New Guna.UI2.WinForms.Guna2Button()
         Label3 = New Label()
         txtdescription = New Guna.UI2.WinForms.Guna2TextBox()
@@ -62,6 +63,7 @@ Partial Class Penalty_Management
         Guna2GradientPanel2 = New Guna.UI2.WinForms.Guna2GradientPanel()
         Label12 = New Label()
         Label13 = New Label()
+        radiostudent = New RadioButton()
         Guna2GradientPanel1.SuspendLayout()
         CType(DataGridView1, ComponentModel.ISupportInitialize).BeginInit()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
@@ -84,6 +86,8 @@ Partial Class Penalty_Management
         Guna2GradientPanel1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Guna2GradientPanel1.BorderRadius = 9
         Guna2GradientPanel1.BorderThickness = 2
+        Guna2GradientPanel1.Controls.Add(radiostudent)
+        Guna2GradientPanel1.Controls.Add(rbTeacher)
         Guna2GradientPanel1.Controls.Add(btnclear)
         Guna2GradientPanel1.Controls.Add(Label3)
         Guna2GradientPanel1.Controls.Add(txtdescription)
@@ -99,6 +103,19 @@ Partial Class Penalty_Management
         Guna2GradientPanel1.ShadowDecoration.CustomizableEdges = CustomizableEdges14
         Guna2GradientPanel1.Size = New Size(671, 157)
         Guna2GradientPanel1.TabIndex = 84
+        ' 
+        ' rbTeacher
+        ' 
+        rbTeacher.AutoSize = True
+        rbTeacher.Font = New Font("Tahoma", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        rbTeacher.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        rbTeacher.Location = New Point(408, 119)
+        rbTeacher.Name = "rbTeacher"
+        rbTeacher.Size = New Size(72, 18)
+        rbTeacher.TabIndex = 109
+        rbTeacher.TabStop = True
+        rbTeacher.Text = "Teacher"
+        rbTeacher.UseVisualStyleBackColor = True
         ' 
         ' btnclear
         ' 
@@ -142,7 +159,7 @@ Partial Class Penalty_Management
         txtdescription.DisabledState.ForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtdescription.DisabledState.PlaceholderForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtdescription.FocusedState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtdescription.Font = New Font("Microsoft Sans Serif", 9F)
+        txtdescription.Font = New Font("Microsoft Sans Serif", 9.0F)
         txtdescription.ForeColor = Color.Black
         txtdescription.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
         txtdescription.Location = New Point(420, 41)
@@ -175,7 +192,7 @@ Partial Class Penalty_Management
         txtamount.DisabledState.ForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtamount.DisabledState.PlaceholderForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtamount.FocusedState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtamount.Font = New Font("Microsoft Sans Serif", 9F)
+        txtamount.Font = New Font("Microsoft Sans Serif", 9.0F)
         txtamount.ForeColor = Color.Black
         txtamount.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
         txtamount.Location = New Point(236, 41)
@@ -272,7 +289,7 @@ Partial Class Penalty_Management
         DataGridView1.Cursor = Cursors.Hand
         DataGridViewCellStyle2.Alignment = DataGridViewContentAlignment.MiddleLeft
         DataGridViewCellStyle2.BackColor = SystemColors.Window
-        DataGridViewCellStyle2.Font = New Font("Segoe UI", 9F)
+        DataGridViewCellStyle2.Font = New Font("Segoe UI", 9.0F)
         DataGridViewCellStyle2.ForeColor = Color.White
         DataGridViewCellStyle2.SelectionBackColor = SystemColors.Highlight
         DataGridViewCellStyle2.SelectionForeColor = SystemColors.HighlightText
@@ -284,7 +301,7 @@ Partial Class Penalty_Management
         DataGridView1.ReadOnly = True
         DataGridViewCellStyle3.Alignment = DataGridViewContentAlignment.TopCenter
         DataGridViewCellStyle3.BackColor = SystemColors.Control
-        DataGridViewCellStyle3.Font = New Font("Segoe UI", 9F)
+        DataGridViewCellStyle3.Font = New Font("Segoe UI", 9.0F)
         DataGridViewCellStyle3.ForeColor = SystemColors.WindowText
         DataGridViewCellStyle3.SelectionBackColor = SystemColors.Highlight
         DataGridViewCellStyle3.SelectionForeColor = SystemColors.HighlightText
@@ -293,7 +310,7 @@ Partial Class Penalty_Management
         DataGridView1.RowHeadersVisible = False
         DataGridView1.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing
         DataGridViewCellStyle4.Alignment = DataGridViewContentAlignment.TopLeft
-        DataGridViewCellStyle4.Font = New Font("Tahoma", 9F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
+        DataGridViewCellStyle4.Font = New Font("Tahoma", 9.0F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
         DataGridViewCellStyle4.ForeColor = Color.Black
         DataGridView1.RowsDefaultCellStyle = DataGridViewCellStyle4
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
@@ -322,7 +339,7 @@ Partial Class Penalty_Management
         txtsearch.DisabledState.ForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtsearch.DisabledState.PlaceholderForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtsearch.FocusedState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtsearch.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
+        txtsearch.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
         txtsearch.ForeColor = Color.Black
         txtsearch.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
         txtsearch.Location = New Point(17, 25)
@@ -369,9 +386,22 @@ Partial Class Penalty_Management
         Label13.TabIndex = 107
         Label13.Text = "Select Row before clicking [Update]."
         ' 
+        ' radiostudent
+        ' 
+        radiostudent.AutoSize = True
+        radiostudent.Font = New Font("Tahoma", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        radiostudent.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        radiostudent.Location = New Point(514, 119)
+        radiostudent.Name = "radiostudent"
+        radiostudent.Size = New Size(76, 18)
+        radiostudent.TabIndex = 110
+        radiostudent.TabStop = True
+        radiostudent.Text = "Student"
+        radiostudent.UseVisualStyleBackColor = True
+        ' 
         ' Penalty_Management
         ' 
-        AutoScaleDimensions = New SizeF(7F, 15F)
+        AutoScaleDimensions = New SizeF(7.0F, 15.0F)
         AutoScaleMode = AutoScaleMode.Font
         ClientSize = New Size(707, 526)
         Controls.Add(Label12)
@@ -413,4 +443,6 @@ Partial Class Penalty_Management
     Friend WithEvents DataGridView1 As DataGridView
     Friend WithEvents Label12 As Label
     Friend WithEvents Label13 As Label
+    Friend WithEvents rbTeacher As RadioButton
+    Friend WithEvents radiostudent As RadioButton
 End Class
