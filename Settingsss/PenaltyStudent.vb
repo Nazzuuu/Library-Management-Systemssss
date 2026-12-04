@@ -1,4 +1,4 @@
-﻿Imports System.Data
+Imports System.Data
 Imports MySql.Data.MySqlClient
 
 Public Class PenaltyStudents
@@ -297,46 +297,150 @@ Public Class PenaltyStudents
     End Sub
 
     Private Sub ComputeDefaultFee(ByVal con As MySqlConnection)
-        Dim totalPrice As Decimal = 0D
 
-        For Each bookTitle As String In _currentBooksList
+        Dim totalFee As Decimal = 0D
+        Dim transactionNo As String = txttransaction.Text.Trim()
 
-            Dim com As String =
-                "SELECT `BookPrice` " &
-                "FROM `acquisition_tbl` " &
-                "WHERE `BookTitle` = @bookTitle " &
-                "LIMIT 1"
+        ' Store the returned books and statuses first.
+        Dim penaltyBooks As New List(Of KeyValuePair(Of String, String))
 
-            Using cmd As New MySqlCommand(com, con)
+        Dim query As String =
+        "SELECT `ReturnedBook`, `Status` " &
+        "FROM `returning_tbl` " &
+        "WHERE TRIM(`TransactionReceipt`) = TRIM(@transNo) " &
+        "AND UPPER(TRIM(`Borrower`)) = 'STUDENT'"
 
-                cmd.Parameters.AddWithValue(
-                    "@bookTitle",
-                    bookTitle
-                )
+        Using cmd As New MySqlCommand(query, con)
 
-                Dim result As Object =
-                    cmd.ExecuteScalar()
+            cmd.Parameters.AddWithValue("@transNo", transactionNo)
 
-                If result IsNot Nothing AndAlso
-                   result IsNot DBNull.Value Then
+            Using reader As MySqlDataReader = cmd.ExecuteReader()
 
-                    totalPrice += Convert.ToDecimal(result)
+                While reader.Read()
 
-                End If
+                    Dim bookValue As String =
+                    If(reader("ReturnedBook") Is DBNull.Value,
+                       "",
+                       reader("ReturnedBook").ToString())
+
+                    Dim bookStatus As String =
+                    If(reader("Status") Is DBNull.Value,
+                       "",
+                       reader("Status").ToString().Trim())
+
+                    If String.IsNullOrWhiteSpace(bookValue) Then Continue While
+
+                    Dim books As String() =
+                    bookValue.Split(
+                        New String() {" | "},
+                        StringSplitOptions.RemoveEmptyEntries
+                    )
+
+                    For Each bookTitle As String In books
+
+                        If Not String.IsNullOrWhiteSpace(bookTitle) Then
+                            penaltyBooks.Add(
+                            New KeyValuePair(Of String, String)(
+                                bookTitle.Trim(),
+                                bookStatus
+                            )
+                        )
+                        End If
+
+                    Next
+
+                End While
 
             End Using
 
+        End Using
+
+        ' The DataReader is now closed.
+        ' It is safe to execute other SQL commands.
+
+        For Each item In penaltyBooks
+
+            Dim bookTitle As String = item.Key
+            Dim bookStatus As String = item.Value
+            Dim penaltyType As String = ""
+
+            Select Case bookStatus
+
+                Case "Overdue"
+                    penaltyType = "Overdue"
+
+                Case "Damaged (Minor)"
+                    penaltyType = "Damaged Book - Minor"
+
+                Case "Damaged (Major)"
+                    penaltyType = "Damaged Book - Major"
+
+                Case "Damaged (Irreparable)"
+                    penaltyType = "Damaged Book - Irreparable"
+
+                Case "Lost"
+                    penaltyType = "Lost Book"
+
+                Case Else
+                    Continue For
+
+            End Select
+
+            If bookStatus = "Lost" Then
+
+                ' Lost Book: Get actual book price.
+
+                Dim priceQuery As String =
+                "SELECT `BookPrice` FROM `acquisition_tbl` " &
+                "WHERE `BookTitle` = @bookTitle LIMIT 1"
+
+                Using priceCmd As New MySqlCommand(priceQuery, con)
+
+                    priceCmd.Parameters.AddWithValue("@bookTitle", bookTitle)
+
+                    Dim result As Object = priceCmd.ExecuteScalar()
+
+                    If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
+                        totalFee += Convert.ToDecimal(result)
+                    End If
+
+                End Using
+
+            Else
+
+                ' Other penalties: Get configured amount.
+
+                Dim penaltyQuery As String =
+                "SELECT `Amount` FROM `penalty_management_tbl` " &
+                "WHERE TRIM(`PenaltyType`) = TRIM(@penaltyType) LIMIT 1"
+
+                Using penaltyCmd As New MySqlCommand(penaltyQuery, con)
+
+                    penaltyCmd.Parameters.AddWithValue("@penaltyType", penaltyType)
+
+                    Dim result As Object = penaltyCmd.ExecuteScalar()
+
+                    If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
+                        totalFee += Convert.ToDecimal(result)
+                    End If
+
+                End Using
+
+            End If
+
         Next
 
-        _defaultFee = totalPrice
+        _defaultFee = totalFee
 
-        If chknewfee.Checked Then
-
-        Else
+        If Not chknewfee.Checked Then
             txtfee.Text = _defaultFee.ToString("N2")
             txtfee.Enabled = False
         End If
+
     End Sub
+
+
+
 
 
     Private Sub chknewfee_CheckedChanged(sender As Object, e As EventArgs) Handles chknewfee.CheckedChanged
