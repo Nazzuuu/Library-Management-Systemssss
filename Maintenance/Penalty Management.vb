@@ -1,4 +1,4 @@
-﻿Imports MySql.Data.MySqlClient
+Imports MySql.Data.MySqlClient
 Imports System.Data
 Imports System.Drawing
 
@@ -7,25 +7,45 @@ Public Class Penalty_Management
 
     Dim selectrow As Integer
 
-    Private Function IsPenaltyTypeExist(ByVal penaltyType As String, Optional ByVal excludeId As Integer = 0) As Boolean
+    Private Function IsPenaltyTypeExist(
+    ByVal penaltyType As String,
+    Optional ByVal excludeId As Integer = 0
+) As Boolean
+
+        Dim borrowerType As String = GetSelectedBorrowerType()
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim query As String = "SELECT COUNT(*) FROM `penalty_management_tbl` WHERE `PenaltyType` = @type AND `ID` <> @id"
+
+        Dim query As String =
+        "SELECT COUNT(*) FROM `penalty_management_tbl` " &
+        "WHERE `PenaltyType` = @type " &
+        "AND `BorrowerType` = @borrower " &
+        "AND `ID` <> @id"
+
         Dim count As Integer = 0
 
         Try
             con.Open()
+
             Using cmd As New MySqlCommand(query, con)
+
                 cmd.Parameters.AddWithValue("@type", penaltyType)
+                cmd.Parameters.AddWithValue("@borrower", borrowerType)
                 cmd.Parameters.AddWithValue("@id", excludeId)
+
                 count = Convert.ToInt32(cmd.ExecuteScalar())
+
             End Using
+
         Catch ex As Exception
-            MessageBox.Show("Error checking penalty type redundancy: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+
+            MessageBox.Show(ex.Message, "Database Error")
+
         Finally
             If con.State = ConnectionState.Open Then con.Close()
         End Try
 
         Return count > 0
+
     End Function
 
     Private Function IsValidAmount(ByVal amountText As String) As Boolean
@@ -45,15 +65,31 @@ Public Class Penalty_Management
     End Sub
 
     Public Sub refreshPenaltyManagement()
-        Dim query As String = "SELECT * FROM `penalty_management_tbl`"
+
+        Dim borrowerType As String = GetSelectedBorrowerType()
+
+        Dim query As String =
+        "SELECT * FROM `penalty_management_tbl` " &
+        "WHERE `BorrowerType` = '" & borrowerType & "'"
+
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, query, 2000)
+
         SetupGridStyle()
+
     End Sub
 
     Private Async Sub OnDatabaseUpdated()
-        Dim query As String = "SELECT * FROM `penalty_management_tbl`"
+
+        Dim borrowerType As String = GetSelectedBorrowerType()
+
+        Dim query As String =
+        "SELECT * FROM `penalty_management_tbl` " &
+        "WHERE `BorrowerType` = '" & borrowerType & "'"
+
         Await GlobalVarsModule.LoadToGridAsync(DataGridView1, query)
+
         SetupGridStyle()
+
     End Sub
 
     Private Sub SetupGridStyle()
@@ -152,6 +188,34 @@ Public Class Penalty_Management
 
     End Sub
 
+    Private Sub radionstudent_CheckedChanged(sender As Object, e As EventArgs) Handles radiostudent.CheckedChanged
+
+        If radiostudent.Checked Then
+            clearlahat()
+            refreshPenaltyManagement()
+        End If
+
+    End Sub
+
+    Private Sub rbTeacher_CheckedChanged(sender As Object, e As EventArgs) Handles rbTeacher.CheckedChanged
+
+        If rbTeacher.Checked Then
+            clearlahat()
+            refreshPenaltyManagement()
+        End If
+
+    End Sub
+
+    Private Function GetSelectedBorrowerType() As String
+
+        If rbTeacher.Checked Then
+            Return "Teacher"
+        Else
+            Return "Student"
+        End If
+
+    End Function
+
     Public Sub clearlahat()
 
         txtamount.Text = ""
@@ -200,12 +264,18 @@ Public Class Penalty_Management
         Dim newID As Integer = 0
 
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim com = "INSERT INTO `penalty_management_tbl` (`PenaltyType`, `Amount`, `Description`) VALUES (@type, @amount, @desc); SELECT LAST_INSERT_ID();"
+        Dim borrowerType As String = GetSelectedBorrowerType()
+
+        Dim com =
+           "INSERT INTO `penalty_management_tbl` " &
+           "(`PenaltyType`, `Amount`, `Description`, `BorrowerType`) " &
+           "VALUES (@type, @amount, @desc, @borrower); SELECT LAST_INSERT_ID();"
         Dim cmd As New MySqlCommand(com, con)
 
         cmd.Parameters.AddWithValue("@type", penaltyType)
         cmd.Parameters.AddWithValue("@amount", amount)
         cmd.Parameters.AddWithValue("@desc", description)
+        cmd.Parameters.AddWithValue("@borrower", borrowerType)
 
         Try
             con.Open()
@@ -224,7 +294,10 @@ Public Class Penalty_Management
                 End If
             Next
 
-            MessageBox.Show("Penalty added successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            MessageBox.Show(borrowerType & " penalty added successfully!",
+                "Success",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information)
             Penalty_Management_Load(sender, e)
             clearlahat()
         Catch ex As Exception
@@ -290,13 +363,24 @@ Public Class Penalty_Management
         End If
 
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim com = "UPDATE `penalty_management_tbl` SET `PenaltyType` = @type, `Amount` = @amount, `Description` = @desc WHERE `ID` = @id"
+
+        Dim borrowerType As String = GetSelectedBorrowerType()
+
+        Dim com =
+    "UPDATE `penalty_management_tbl` SET " &
+    "`PenaltyType` = @type, " &
+    "`Amount` = @amount, " &
+    "`Description` = @desc, " &
+    "`BorrowerType` = @borrower " &
+    "WHERE `ID` = @id"
+
         Dim cmd As New MySqlCommand(com, con)
 
         cmd.Parameters.AddWithValue("@type", penaltyType)
         cmd.Parameters.AddWithValue("@amount", amount)
         cmd.Parameters.AddWithValue("@desc", description)
         cmd.Parameters.AddWithValue("@id", selectrow)
+        cmd.Parameters.AddWithValue("@borrower", borrowerType)
 
         Try
             con.Open()
@@ -419,10 +503,6 @@ Public Class Penalty_Management
                 tb.ContextMenuStrip = New ContextMenuStrip()
             End If
         End If
-
-    End Sub
-
-    Private Sub txtdescription_TextChanged(sender As Object, e As EventArgs) Handles txtdescription.TextChanged
 
     End Sub
 End Class
