@@ -8,11 +8,84 @@ Public Class PenaltyStudents
     Private _defaultFee As Decimal = 0D
     Private _currentBooksList As New List(Of String)
     Private _borrowerDepartment As String = ""
+    Private txtbooklist As TextBox
+    Private txtstatuslist As TextBox
 
     Private Sub PenaltyStudents_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+        SetupBookList()
+        SetupStatusList()
         InitializeRemarksAndSort()
         RefreshPenaltyData()
         clear_details_only()
+    End Sub
+
+    ' Scrollable list that shows every book with its own status.
+    ' It takes the place of lblborrowedbooks and mirrors its text.
+    Private Sub SetupBookList()
+        If txtbooklist IsNot Nothing Then Return
+
+        Dim host As Control = lblborrowedbooks.Parent
+
+        txtbooklist = New TextBox()
+        txtbooklist.Multiline = True
+        txtbooklist.ReadOnly = True
+        txtbooklist.TabStop = False
+        txtbooklist.BorderStyle = BorderStyle.None
+        txtbooklist.BackColor = If(host.BackColor.A < 255, SystemColors.Control, host.BackColor)
+        txtbooklist.ForeColor = lblborrowedbooks.ForeColor
+        txtbooklist.Font = New Font("Tahoma", 8.25F)
+        txtbooklist.Location = New Point(lblborrowedbooks.Left - 8, lblborrowedbooks.Top)
+        txtbooklist.Size = New Size(host.ClientSize.Width - lblborrowedbooks.Left + 4, 46)
+
+        host.Controls.Add(txtbooklist)
+        txtbooklist.BringToFront()
+        lblborrowedbooks.Visible = False
+
+        AddHandler lblborrowedbooks.TextChanged, AddressOf SyncBookList
+    End Sub
+
+    Private Sub SyncBookList(sender As Object, e As EventArgs)
+        txtbooklist.ScrollBars = ScrollBars.None
+        txtbooklist.Text = lblborrowedbooks.Text
+
+        ' Show the scrollbar only when the list does not fit
+        If txtbooklist.GetLineFromCharIndex(txtbooklist.TextLength) >= 3 Then
+            txtbooklist.ScrollBars = ScrollBars.Vertical
+        End If
+    End Sub
+
+    ' Shows one book status per line in place of lblbookstatus.
+    ' Two lines fit; a scrollbar appears when there are more.
+    Private Sub SetupStatusList()
+        If txtstatuslist IsNot Nothing Then Return
+
+        Dim host As Control = lblbookstatus.Parent
+
+        txtstatuslist = New TextBox()
+        txtstatuslist.Multiline = True
+        txtstatuslist.ReadOnly = True
+        txtstatuslist.TabStop = False
+        txtstatuslist.BorderStyle = BorderStyle.None
+        txtstatuslist.BackColor = If(host.BackColor.A < 255, SystemColors.Control, host.BackColor)
+        txtstatuslist.ForeColor = lblbookstatus.ForeColor
+        txtstatuslist.Font = lblbookstatus.Font
+        txtstatuslist.Location = New Point(lblbookstatus.Left - 2, lblbookstatus.Top)
+        txtstatuslist.Size = New Size(host.ClientSize.Width - lblbookstatus.Left - 2, lblbookstatus.Font.Height * 2 + 2)
+
+        host.Controls.Add(txtstatuslist)
+        txtstatuslist.BringToFront()
+        lblbookstatus.Visible = False
+
+        AddHandler lblbookstatus.TextChanged, AddressOf SyncStatusList
+    End Sub
+
+    Private Sub SyncStatusList(sender As Object, e As EventArgs)
+        txtstatuslist.ScrollBars = ScrollBars.None
+        txtstatuslist.Text = lblbookstatus.Text
+
+        If txtstatuslist.GetLineFromCharIndex(txtstatuslist.TextLength) >= 2 Then
+            txtstatuslist.ScrollBars = ScrollBars.Vertical
+        End If
     End Sub
 
     Private Sub InitializeRemarksAndSort()
@@ -53,7 +126,8 @@ Public Class PenaltyStudents
             "MAX(`Section`) AS `Section`, " &
             "MAX(`Strand`) AS `Strand`, " &
             "MAX(`DueDate`) AS `DueDate`, " &
-            "MAX(`Status`) AS `Status`, " &
+            "GROUP_CONCAT(DISTINCT NULLIF(TRIM(`Status`), '') " &
+            "ORDER BY `ID` SEPARATOR ' | ') AS `Status`, " &
             "MAX(`TransactionReceipt`) AS `TransactionReceipt`, " &
             "MAX(`BorrowerStatus`) AS `BorrowerStatus`, " &
             "GROUP_CONCAT(DISTINCT NULLIF(TRIM(`ReturnedBook`), '') " &
@@ -153,7 +227,7 @@ Public Class PenaltyStudents
             con.Open()
 
             Dim com As String =
-                "SELECT `LRN`, `FullName`, `Department`, `DueDate`, `Status`, `BorrowerStatus` " &
+                "SELECT `LRN`, `FullName`, `Department`, `DueDate`, `BorrowerStatus` " &
                 "FROM `returning_tbl` " &
                 "WHERE `TransactionReceipt` = @transNo AND UPPER(TRIM(Borrower)) = 'STUDENT' " &
                 "ORDER BY ID DESC LIMIT 1"
@@ -170,7 +244,6 @@ Public Class PenaltyStudents
                         lblfullname.Text = If(reader("FullName") Is DBNull.Value, "", reader("FullName").ToString())
                         _borrowerDepartment = If(reader("Department") Is DBNull.Value, "", reader("Department").ToString())
                         lblduedate.Text = reader("DueDate").ToString()
-                        lblbookstatus.Text = reader("Status").ToString()
                         lblstatusus.Text = reader("BorrowerStatus").ToString()
                     End If
                 End Using
@@ -226,11 +299,14 @@ Public Class PenaltyStudents
         _currentBooksList.Clear()
 
         Dim totalCount As Integer = 0
+        Dim bookLines As New List(Of String)
+        Dim statusList As New List(Of String)
 
         Dim com As String =
-            "SELECT `ReturnedBook`, `BookTotal` " &
+            "SELECT `ReturnedBook`, `BookTotal`, `Status` " &
             "FROM `returning_tbl` " &
-            "WHERE `TransactionReceipt` = @transNo"
+            "WHERE `TransactionReceipt` = @transNo " &
+            "ORDER BY `ID`"
 
         Using cmd As New MySqlCommand(com, con)
 
@@ -247,7 +323,18 @@ Public Class PenaltyStudents
                             reader("ReturnedBook").ToString()
                         )
 
+                    Dim statusVal As String =
+                        If(
+                            reader("Status") Is DBNull.Value,
+                            "",
+                            reader("Status").ToString().Trim()
+                        )
+
                     If Not String.IsNullOrWhiteSpace(bookVal) Then
+
+                        If statusVal <> "" AndAlso Not statusList.Contains(statusVal) Then
+                            statusList.Add(statusVal)
+                        End If
 
                         Dim splitBooks As String() =
                             bookVal.Split(
@@ -260,6 +347,9 @@ Public Class PenaltyStudents
                             Dim cleanBook As String = b.Trim()
 
                             If Not String.IsNullOrWhiteSpace(cleanBook) Then
+
+                                ' One line per returned book, with its own status
+                                bookLines.Add(cleanBook & " - " & statusVal)
 
                                 If Not _currentBooksList.Any(
                                     Function(x) x.Equals(
@@ -288,8 +378,11 @@ Public Class PenaltyStudents
 
         End Using
 
+        lblbookstatus.Text =
+            String.Join(vbCrLf, statusList)
+
         lblborrowedbooks.Text =
-            String.Join(vbCrLf, _currentBooksList)
+            String.Join(vbCrLf, bookLines)
 
         lblbookcounts.Text =
             totalCount.ToString()

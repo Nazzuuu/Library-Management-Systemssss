@@ -551,7 +551,6 @@ Public Class Borrowereditsinfo
 
         'MainForm.ProcessStripMenuItem.ShowDropDown()
         MainForm.AcquisitionToolStripMenuItem.HideDropDown()
-        MainForm.BorrowingConfirmationToolStripMenuItem.HideDropDown()
         MainForm.AccessionToolStripMenuItem.HideDropDown()
         MainForm.PrintReceiptToolStripMenuItem.HideDropDown()
         MainForm.AttendanceRecordToolStripMenuItem.HideDropDown()

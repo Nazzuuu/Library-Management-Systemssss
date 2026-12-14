@@ -1040,15 +1040,7 @@ Public Class Borrowing
             Next
 
 
-            For Each form In Application.OpenForms
-                If TypeOf form Is BookBorrowingConfirmation Then
-                    Dim confForm = DirectCast(form, BookBorrowingConfirmation)
-                    Application.DoEvents()
-                    System.Threading.Thread.Sleep(150)
-                    confForm.refreshconfirmation()
-                    Exit For
-                End If
-            Next
+
 
 
             refreshborrowingsu()

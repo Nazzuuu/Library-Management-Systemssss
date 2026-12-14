@@ -1,21 +1,395 @@
 ﻿Imports System.Data
+Imports System.Text
 Imports MySql.Data.MySqlClient
 
 Public Class Returning
 
+#Region "State, constants and helper types"
 
     Private IsLoadingTransaction As Boolean = False
     Private pausedByScan As Boolean = False
     Private loadedFromHistory As Boolean = False
+    Private currentHistoryID As Integer = 0
+    Private remainingActiveCount As Integer = 0
+    Private suppressGridEvents As Boolean = False
+
+    Private Const COL_SELECT As String = "colSelect"
+    Private Const COL_TITLE As String = "colTitle"
+    Private Const COL_CODE As String = "colCode"
+    Private Const COL_ACCESSION As String = "colAccession"
+    Private Const COL_STATUS As String = "colStatus"
+
+    Private Shared ReadOnly StatusChoices As String() = {"Normal", "Overdue", "Damaged (Minor)", "Damaged (Major)", "Damaged (Irreparable)", "Lost"}
+
+    Private Enum MsgKind
+        Info
+        Success
+        Warn
+        Problem
+    End Enum
+
+    Private Class BookItem
+        Public RowIndex As Integer = -1
+        Public Title As String = ""
+        Public Code As String = ""
+        Public AccessionID As String = ""
+        Public Choice As String = "Normal"
+        Public OriginalChoice As String = "Normal"
+    End Class
+
+    Private Class StatusInfo
+        Public BookStatus As String = "Normal"
+        Public AccessionStatus As String = "Available"
+        Public Description As String = "Normal Return"
+        Public BorrowerStatus As String = "N/A"
+    End Class
+
+#End Region
+
+#Region "Small helpers"
+
+    Private Sub ShowMessage(text As String, Optional kind As MsgKind = MsgKind.Info)
+        lblmessagesu.Text = text
+        Select Case kind
+            Case MsgKind.Success
+                lblmessagesu.ForeColor = Color.DarkGreen
+            Case MsgKind.Warn
+                lblmessagesu.ForeColor = Color.DarkOrange
+                System.Media.SystemSounds.Beep.Play()
+            Case MsgKind.Problem
+                lblmessagesu.ForeColor = Color.Firebrick
+                System.Media.SystemSounds.Beep.Play()
+            Case Else
+                lblmessagesu.ForeColor = Color.DimGray
+        End Select
+    End Sub
+
+    Private Function ResolveStatus(choice As String) As StatusInfo
+        Dim s As New StatusInfo()
+        Select Case choice
+            Case "Overdue"
+                s.BookStatus = "Overdue"
+                s.AccessionStatus = "Available"
+                s.Description = "Overdue"
+                s.BorrowerStatus = "NOT PENALIZED"
+            Case "Lost"
+                s.BookStatus = "Lost"
+                s.AccessionStatus = "Lost"
+                s.Description = "Lost"
+                s.BorrowerStatus = "NOT PENALIZED"
+            Case "Damaged (Minor)", "Damaged (Major)", "Damaged (Irreparable)"
+                s.BookStatus = choice
+                s.AccessionStatus = If(choice = "Damaged (Minor)", "Available", "Damaged")
+                s.Description = "Damaged"
+                s.BorrowerStatus = "NOT PENALIZED"
+            Case Else
+                s.BookStatus = "Normal"
+                s.AccessionStatus = "Available"
+                s.Description = "Normal Return"
+                s.BorrowerStatus = "N/A"
+        End Select
+        Return s
+    End Function
+
+
+    Private Function NormalizeChoice(statusText As String) As String
+        If String.IsNullOrWhiteSpace(statusText) Then Return "Normal"
+        Dim t As String = statusText.Trim()
+
+        If t.StartsWith("Overdue", StringComparison.OrdinalIgnoreCase) Then Return "Overdue"
+        If t.StartsWith("Lost", StringComparison.OrdinalIgnoreCase) Then Return "Lost"
+
+        If t.IndexOf("Damaged", StringComparison.OrdinalIgnoreCase) >= 0 Then
+            If t.IndexOf("Irreparable", StringComparison.OrdinalIgnoreCase) >= 0 Then Return "Damaged (Irreparable)"
+            If t.IndexOf("Major", StringComparison.OrdinalIgnoreCase) >= 0 Then Return "Damaged (Major)"
+            Return "Damaged (Minor)"
+        End If
+
+        Return "Normal"
+    End Function
+
+    Private Function IsPastDue(dueText As String) As Boolean
+        Dim d As Date
+        Return Date.TryParse(dueText, d) AndAlso DateTime.Now.Date > d.Date
+    End Function
+
+    Private Function DefaultChoice() As String
+        Return If(IsPastDue(lblduedate.Text), "Overdue", "Normal")
+    End Function
+
+    Private Function ToDbValue(text As String) As Object
+        If String.IsNullOrWhiteSpace(text) OrElse text.Trim() = "N/A" Then Return DBNull.Value
+        Return text
+    End Function
+
+    Private Function SafeShortDate(value As Object) As String
+        If value Is Nothing OrElse IsDBNull(value) Then Return ""
+        Try
+            Return Convert.ToDateTime(value).ToShortDateString()
+        Catch
+            Return Convert.ToString(value)
+        End Try
+    End Function
+
+    Private Function TitlesOf(items As List(Of BookItem)) As String
+        Dim arr(items.Count - 1) As String
+        For i As Integer = 0 To items.Count - 1
+            arr(i) = items(i).Title
+        Next
+        Return String.Join(" | ", arr)
+    End Function
+
+    Private Function GroupByChoice(items As List(Of BookItem)) As Dictionary(Of String, List(Of BookItem))
+        Dim groups As New Dictionary(Of String, List(Of BookItem))
+        For Each b As BookItem In items
+            If Not groups.ContainsKey(b.Choice) Then
+                groups.Add(b.Choice, New List(Of BookItem))
+            End If
+            groups(b.Choice).Add(b)
+        Next
+        Return groups
+    End Function
+
+    Private Function EscapeLike(value As String) As String
+        Dim sb As New StringBuilder()
+        For Each ch As Char In value
+            Select Case ch
+                Case "'"c
+                    sb.Append("''")
+                Case "["c, "]"c, "*"c, "%"c
+                    sb.Append("[").Append(ch).Append("]")
+                Case Else
+                    sb.Append(ch)
+            End Select
+        Next
+        Return sb.ToString()
+    End Function
+
+#End Region
+
+#Region "Books grid (checklist with a status per book)"
+
+    Private Sub BuildBooksGrid()
+        dgvBooks.Columns.Clear()
+        dgvBooks.AutoGenerateColumns = False
+        dgvBooks.AllowUserToAddRows = False
+        dgvBooks.AllowUserToDeleteRows = False
+        dgvBooks.AllowUserToResizeRows = False
+        dgvBooks.AllowUserToResizeColumns = False
+        dgvBooks.RowHeadersVisible = False
+        dgvBooks.MultiSelect = False
+        dgvBooks.SelectionMode = DataGridViewSelectionMode.CellSelect
+        dgvBooks.EditMode = DataGridViewEditMode.EditOnEnter
+        dgvBooks.BackgroundColor = Color.White
+        dgvBooks.BorderStyle = BorderStyle.None
+        dgvBooks.ForeColor = Color.Black
+        dgvBooks.RowTemplate.Height = 24
+
+        dgvBooks.EnableHeadersVisualStyles = False
+        dgvBooks.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+        dgvBooks.ColumnHeadersHeight = 28
+        dgvBooks.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(207, 58, 109)
+        dgvBooks.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
+        dgvBooks.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(207, 58, 109)
+        dgvBooks.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.White
+        dgvBooks.ColumnHeadersDefaultCellStyle.Font = New Font("Tahoma", 9.75F, FontStyle.Bold)
+        dgvBooks.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter
+
+        dgvBooks.DefaultCellStyle.Font = New Font("Tahoma", 9.0F)
+        dgvBooks.DefaultCellStyle.ForeColor = Color.Black
+        dgvBooks.DefaultCellStyle.BackColor = Color.White
+        dgvBooks.DefaultCellStyle.SelectionBackColor = Color.FromArgb(255, 228, 238)
+        dgvBooks.DefaultCellStyle.SelectionForeColor = Color.Black
+
+        Dim cSelect As New DataGridViewCheckBoxColumn()
+        cSelect.Name = COL_SELECT
+        cSelect.HeaderText = "Select"
+        cSelect.Width = 60
+        cSelect.Resizable = DataGridViewTriState.False
+
+        Dim cTitle As New DataGridViewTextBoxColumn()
+        cTitle.Name = COL_TITLE
+        cTitle.HeaderText = "Book Title"
+        cTitle.ReadOnly = True
+        cTitle.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill
+
+        Dim cCode As New DataGridViewTextBoxColumn()
+        cCode.Name = COL_CODE
+        cCode.HeaderText = "ISBN/Barcode"
+        cCode.ReadOnly = True
+        cCode.Width = 125
+
+        Dim cAcc As New DataGridViewTextBoxColumn()
+        cAcc.Name = COL_ACCESSION
+        cAcc.HeaderText = "AccessionID"
+        cAcc.ReadOnly = True
+        cAcc.Width = 105
+
+        Dim cStatus As New DataGridViewComboBoxColumn()
+        cStatus.Name = COL_STATUS
+        cStatus.HeaderText = "Status"
+        cStatus.Width = 175
+        cStatus.FlatStyle = FlatStyle.Flat
+        cStatus.Items.AddRange(StatusChoices)
+
+        dgvBooks.Columns.Add(cSelect)
+        dgvBooks.Columns.Add(cTitle)
+        dgvBooks.Columns.Add(cCode)
+        dgvBooks.Columns.Add(cAcc)
+        dgvBooks.Columns.Add(cStatus)
+    End Sub
+
+    Private Sub AddBookRow(title As String, code As String, accession As String, choice As String, isChecked As Boolean)
+        Dim idx As Integer = dgvBooks.Rows.Add(isChecked, title, code, accession, choice)
+        dgvBooks.Rows(idx).Tag = choice
+        ApplyRowColor(dgvBooks.Rows(idx))
+    End Sub
+
+    Private Sub ApplyRowColor(row As DataGridViewRow)
+        Dim choice As String = Convert.ToString(row.Cells(COL_STATUS).Value)
+        row.DefaultCellStyle.BackColor = If(choice = "Normal" OrElse choice = "", Color.White, Color.LightCoral)
+    End Sub
+
+    Private Function IsRowChecked(row As DataGridViewRow) As Boolean
+        Dim v As Object = row.Cells(COL_SELECT).Value
+        Return v IsNot Nothing AndAlso Convert.ToBoolean(v)
+    End Function
+
+    Private Function CountChecked() As Integer
+        Dim n As Integer = 0
+        For Each row As DataGridViewRow In dgvBooks.Rows
+            If IsRowChecked(row) Then n += 1
+        Next
+        Return n
+    End Function
+
+
+    Private Function IsStatusChanged(row As DataGridViewRow) As Boolean
+        Return Convert.ToString(row.Cells(COL_STATUS).Value) <> Convert.ToString(row.Tag)
+    End Function
+
+    Private Function HasStatusChanges() As Boolean
+        For Each row As DataGridViewRow In dgvBooks.Rows
+            If IsStatusChanged(row) Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Function CollectCheckedBooks() As List(Of BookItem)
+        dgvBooks.EndEdit()
+        Dim result As New List(Of BookItem)
+        For Each row As DataGridViewRow In dgvBooks.Rows
+            If IsRowChecked(row) Then
+                Dim b As New BookItem()
+                b.RowIndex = row.Index
+                b.Title = Convert.ToString(row.Cells(COL_TITLE).Value)
+                b.Code = Convert.ToString(row.Cells(COL_CODE).Value)
+                b.AccessionID = Convert.ToString(row.Cells(COL_ACCESSION).Value)
+                b.Choice = Convert.ToString(row.Cells(COL_STATUS).Value)
+                If String.IsNullOrWhiteSpace(b.Choice) Then b.Choice = "Normal"
+                b.OriginalChoice = If(row.Tag Is Nothing, "Normal", Convert.ToString(row.Tag))
+                result.Add(b)
+            End If
+        Next
+        Return result
+    End Function
+
+    Private Sub FocusBookRow(rowIndex As Integer)
+        Try
+            If rowIndex >= 0 AndAlso rowIndex < dgvBooks.Rows.Count Then
+                dgvBooks.CurrentCell = dgvBooks.Rows(rowIndex).Cells(COL_STATUS)
+            End If
+        Catch
+        End Try
+    End Sub
+
+    Private Sub SyncSelectAll()
+        Dim total As Integer = dgvBooks.Rows.Count
+        suppressGridEvents = True
+        Try
+            chkSelectAll.Checked = (total > 0 AndAlso CountChecked() = total)
+        Finally
+            suppressGridEvents = False
+        End Try
+    End Sub
+
+    Private Sub UpdateActionButtons()
+        Dim n As Integer = CountChecked()
+
+        If loadedFromHistory Then
+            btnreturn.Text = "LOAD REMAINING"
+            btnreturn.Enabled = remainingActiveCount > 0
+
+
+            Dim hasUpdate As Boolean = n > 0 OrElse HasStatusChanges()
+            btnedit.Text = If(hasUpdate, "UPDATE", "EDIT")
+            btnedit.Enabled = hasUpdate
+        Else
+            btnreturn.Text = If(n > 0, "RETURN (" & n.ToString() & ")", "RETURN")
+            btnreturn.Enabled = n > 0
+            btnedit.Text = "EDIT"
+            btnedit.Enabled = False
+        End If
+    End Sub
+
+    Private Sub dgvBooks_CurrentCellDirtyStateChanged(sender As Object, e As EventArgs) Handles dgvBooks.CurrentCellDirtyStateChanged
+        If dgvBooks.IsCurrentCellDirty Then
+            dgvBooks.CommitEdit(DataGridViewDataErrorContexts.Commit)
+        End If
+    End Sub
+
+    Private Sub dgvBooks_CellValueChanged(sender As Object, e As DataGridViewCellEventArgs) Handles dgvBooks.CellValueChanged
+        If suppressGridEvents OrElse e.RowIndex < 0 OrElse e.ColumnIndex < 0 Then Return
+
+        Dim colName As String = dgvBooks.Columns(e.ColumnIndex).Name
+        If colName = COL_STATUS Then
+            Dim row As DataGridViewRow = dgvBooks.Rows(e.RowIndex)
+            ApplyRowColor(row)
+
+
+            If loadedFromHistory Then
+                row.Cells(COL_SELECT).Value = IsStatusChanged(row)
+                SyncSelectAll()
+                UpdateActionButtons()
+            End If
+        ElseIf colName = COL_SELECT Then
+            SyncSelectAll()
+            UpdateActionButtons()
+        End If
+    End Sub
+
+    Private Sub dgvBooks_DataError(sender As Object, e As DataGridViewDataErrorEventArgs) Handles dgvBooks.DataError
+        e.ThrowException = False
+    End Sub
+
+    Private Sub chkSelectAll_CheckedChanged(sender As Object, e As EventArgs) Handles chkSelectAll.CheckedChanged
+        If suppressGridEvents Then Return
+
+        dgvBooks.EndEdit()
+        suppressGridEvents = True
+        Try
+            For Each row As DataGridViewRow In dgvBooks.Rows
+                row.Cells(COL_SELECT).Value = chkSelectAll.Checked
+            Next
+        Finally
+            suppressGridEvents = False
+        End Try
+        UpdateActionButtons()
+    End Sub
+
+#End Region
+
+#Region "Form reset / load"
 
     Private Sub clear_details_only()
 
         loadedFromHistory = False
+        currentHistoryID = 0
+        remainingActiveCount = 0
 
         If DataGridView1.SelectedRows.Count > 0 Then
             DataGridView1.ClearSelection()
         End If
-
 
         lblborrowertype.Text = ""
         lbllrn.Text = ""
@@ -23,30 +397,22 @@ Public Class Returning
         lblfullname.Text = ""
         lblbooktotal.Text = ""
         lblborroweddate.Text = ""
-        lblisbnbarcode.Text = ""
-        lblaccessionid.Text = ""
+        lblduedate.Text = ""
         lblgrade.Text = ""
         lblsection.Text = ""
         lblstrand.Text = ""
         lbldepartment.Text = ""
-        cbbooks.Text = ""
-        lblduedate.Text = ""
 
+        suppressGridEvents = True
+        Try
+            dgvBooks.CurrentCell = Nothing
+            dgvBooks.Rows.Clear()
+            chkSelectAll.Checked = False
+        Finally
+            suppressGridEvents = False
+        End Try
 
-        cbbooks.Items.Clear()
-        chkSelectAll.Checked = False
-        cbbooks.Enabled = True
-        chkSelectAll.Enabled = True
-
-
-        rboverdue.Checked = False
-        rbdamage.Checked = False
-        rblost.Checked = False
-        lbldamage.Visible = False
-        cbdamage.Visible = False
-        cbdamage.SelectedIndex = -1
-
-        btnreturn.Enabled = True
+        UpdateActionButtons()
 
         Try
             If pausedByScan Then
@@ -58,50 +424,34 @@ Public Class Returning
 
     End Sub
 
-    Private Sub InitializeConditionControls()
-        lbldamage.Visible = False
-        cbdamage.Visible = False
-
-        If cbdamage.Items.Count = 0 Then
-            cbdamage.Items.Add("Minor")
-            cbdamage.Items.Add("Major")
-            cbdamage.Items.Add("Irreparable")
-        End If
-        cbdamage.SelectedIndex = -1
-    End Sub
-
-
-    Private Sub AutoSetOverdueStatus()
-        Dim dueDate As Date
-
-        If Date.TryParse(lblduedate.Text, dueDate) Then
-            If DateTime.Now.Date > dueDate.Date Then
-                rboverdue.Checked = True
-            End If
-        End If
+    Private Sub ResetForm()
+        txttransactionreceipt.Clear()
+        clear_details_only()
+        ShowMessage("Scan the Transaction Receipt to load the books. Click a history row to edit a returned book.")
+        txttransactionreceipt.Focus()
     End Sub
 
     Private Sub returning_shown(sender As Object, e As EventArgs) Handles MyBase.Shown
         DataGridView1.ClearSelection()
-        InitializeConditionControls()
+        txttransactionreceipt.Focus()
     End Sub
 
     Private Sub Returning_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+        BuildBooksGrid()
         RefreshReturningData()
-        InitializeConditionControls()
-
-        chkSelectAll.Checked = False
-        cbbooks.Enabled = True
-
-        rboverdue.Checked = False
-        rbdamage.Checked = False
-        rblost.Checked = False
-
+        UpdateActionButtons()
+        ShowMessage("Scan the Transaction Receipt to load the books. Click a history row to edit a returned book.")
 
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, "SELECT * FROM `returning_tbl` ORDER BY ID DESC", 2000)
 
-
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated_Returning
+    End Sub
+
+    Private Sub Returning_FormClosed(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
+        Try
+            RemoveHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated_Returning
+        Catch
+        End Try
     End Sub
 
     Public Sub RefreshReturningData()
@@ -118,19 +468,21 @@ Public Class Returning
             preservedTransaction = String.Empty
         End Try
 
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim com As String = "SELECT * FROM `returning_tbl` ORDER BY ID DESC"
-        Dim adap As New MySqlDataAdapter(com, con)
         Dim ds As New DataSet
 
         Try
-            adap.Fill(ds, "info")
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                Using adap As New MySqlDataAdapter("SELECT * FROM `returning_tbl` ORDER BY ID DESC", con)
+                    adap.Fill(ds, "info")
+                End Using
+            End Using
+
             DataGridView1.DataSource = ds.Tables("info")
 
             If Not String.IsNullOrWhiteSpace(preservedTransaction) Then
                 Dim found As Boolean = False
                 For i As Integer = 0 To DataGridView1.Rows.Count - 1
-                    Dim cellVal = If(DataGridView1.Rows(i).Cells("TransactionReceipt").Value, Nothing)
+                    Dim cellVal = DataGridView1.Rows(i).Cells("TransactionReceipt").Value
                     If cellVal IsNot Nothing AndAlso cellVal.ToString() = preservedTransaction Then
                         DataGridView1.ClearSelection()
                         DataGridView1.Rows(i).Selected = True
@@ -157,8 +509,6 @@ Public Class Returning
         DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(207, 58, 109)
         DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
 
-
-
         If String.IsNullOrWhiteSpace(preservedTransaction) AndAlso DataGridView1.SelectedRows.Count = 0 AndAlso String.IsNullOrWhiteSpace(txttransactionreceipt.Text) Then
             clear_details_only()
         End If
@@ -179,738 +529,773 @@ Public Class Returning
         End Try
     End Sub
 
+#End Region
 
-    Private Sub rbdamage_CheckedChanged(sender As Object, e As EventArgs) Handles rbdamage.CheckedChanged
-        If rbdamage.Checked Then
-            lbldamage.Visible = True
-            cbdamage.Visible = True
-            rboverdue.Checked = False
-            rblost.Checked = False
+#Region "Loading a scanned receipt"
+
+    Private Sub txttransactionreceipt_TextChanged(sender As Object, e As EventArgs) Handles txttransactionreceipt.TextChanged
+        If IsLoadingTransaction Then Return
+        Const MIN_LENGTH As Integer = 12
+
+        Dim TransactionNo As String = txttransactionreceipt.Text.Trim()
+
+        clear_details_only()
+
+        If TransactionNo.Length < MIN_LENGTH Then
+            Return
+        End If
+
+        If TransactionNo.Length > MIN_LENGTH Then
+            TransactionNo = TransactionNo.Substring(TransactionNo.Length - MIN_LENGTH)
+        End If
+
+        Try
+            GlobalVarsModule.PauseAutoRefresh(DataGridView1)
+            pausedByScan = True
+        Catch
+        End Try
+
+        Try
+            IsLoadingTransaction = True
+            LoadTransaction(TransactionNo)
+        Catch ex As Exception
+            MessageBox.Show("Database Error: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            clear_details_only()
+        Finally
+            IsLoadingTransaction = False
+        End Try
+    End Sub
+
+    Private Sub LoadTransaction(transNo As String)
+
+        Dim books As New List(Of BookItem)
+        Dim borrowerName As String = ""
+        Dim borrowerType As String = ""
+        Dim borrowerIDValue As String = ""
+        Dim borrowerIDColumn As String = ""
+        Dim borrowedDateStr As String = ""
+        Dim dueDateStr As String = ""
+        Dim totalBooksCount As String = ""
+
+        Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+            con.Open()
+
+
+            Dim sqlBooks As String = "SELECT `BookTitle`, `ISBN`, `Barcode`, `AccessionID`, `LRN`, `EmployeeNo`, `Name`, `Borrower`, `BorrowedDate`, `DueDate` " &
+                                     "FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo"
+            Using cmd As New MySqlCommand(sqlBooks, con)
+                cmd.Parameters.AddWithValue("@transNo", transNo)
+                Using rdr As MySqlDataReader = cmd.ExecuteReader()
+                    While rdr.Read()
+                        If books.Count = 0 Then
+                            borrowerName = Convert.ToString(rdr("Name"))
+                            borrowerType = Convert.ToString(rdr("Borrower"))
+                            If borrowerType.ToLower() = "student" Then
+                                borrowerIDValue = Convert.ToString(rdr("LRN"))
+                                borrowerIDColumn = "LRN"
+                            Else
+                                borrowerIDValue = Convert.ToString(rdr("EmployeeNo"))
+                                borrowerIDColumn = "EmployeeNo"
+                            End If
+                            borrowedDateStr = SafeShortDate(rdr("BorrowedDate"))
+                            dueDateStr = SafeShortDate(rdr("DueDate"))
+                        End If
+
+                        Dim b As New BookItem()
+                        b.Title = Convert.ToString(rdr("BookTitle"))
+                        Dim isbn As String = Convert.ToString(rdr("ISBN"))
+                        Dim barcode As String = Convert.ToString(rdr("Barcode"))
+                        b.Code = If(String.IsNullOrWhiteSpace(barcode), isbn, barcode)
+                        Dim acc As String = Convert.ToString(rdr("AccessionID"))
+                        b.AccessionID = If(String.IsNullOrWhiteSpace(acc), "N/A", acc)
+                        books.Add(b)
+                    End While
+                End Using
+            End Using
+
+
+            If books.Count = 0 Then
+                Dim historyCount As Integer = 0
+                Using cmdH As New MySqlCommand("SELECT COUNT(*) FROM `returning_tbl` WHERE `TransactionReceipt` = @transNo", con)
+                    cmdH.Parameters.AddWithValue("@transNo", transNo)
+                    historyCount = Convert.ToInt32(cmdH.ExecuteScalar())
+                End Using
+
+                txttransactionreceipt.Clear()
+                clear_details_only()
+
+                If historyCount > 0 Then
+                    ShowMessage("This transaction is complete. All borrowed books have been returned.", MsgKind.Warn)
+                Else
+                    ShowMessage("Transaction record not found.", MsgKind.Problem)
+                End If
+                txttransactionreceipt.Focus()
+                Return
+            End If
+
+
+            Using cmdHead As New MySqlCommand("SELECT `Borrower`, `Name`, `BorrowedDate`, `DueDate`, `BorrowedBookCount` FROM `printreceipt_tbl` WHERE `TransactionReceipt` = @transNo LIMIT 1", con)
+                cmdHead.Parameters.AddWithValue("@transNo", transNo)
+                Using rdrHead As MySqlDataReader = cmdHead.ExecuteReader()
+                    If rdrHead.Read() Then
+                        Dim n As String = Convert.ToString(rdrHead("Name"))
+                        Dim t As String = Convert.ToString(rdrHead("Borrower"))
+                        Dim bd As String = SafeShortDate(rdrHead("BorrowedDate"))
+                        Dim dd As String = SafeShortDate(rdrHead("DueDate"))
+                        If Not String.IsNullOrWhiteSpace(n) Then borrowerName = n
+                        If Not String.IsNullOrWhiteSpace(t) Then borrowerType = t
+                        If Not String.IsNullOrWhiteSpace(bd) Then borrowedDateStr = bd
+                        If Not String.IsNullOrWhiteSpace(dd) Then dueDateStr = dd
+                        totalBooksCount = Convert.ToString(rdrHead("BorrowedBookCount"))
+                    End If
+                End Using
+            End Using
+
+
+            If String.IsNullOrWhiteSpace(borrowerIDValue) Then
+                Using cmdId As New MySqlCommand("SELECT `LRN`, `EmployeeNo`, `Borrower` FROM `borrowinghistory_tbl` WHERE `TransactionReceipt` = @transNo LIMIT 1", con)
+                    cmdId.Parameters.AddWithValue("@transNo", transNo)
+                    Using rdrId As MySqlDataReader = cmdId.ExecuteReader()
+                        If rdrId.Read() Then
+                            Dim bt As String = Convert.ToString(rdrId("Borrower"))
+                            If bt.ToLower() = "student" Then
+                                borrowerIDValue = Convert.ToString(rdrId("LRN"))
+                                borrowerIDColumn = "LRN"
+                            Else
+                                borrowerIDValue = Convert.ToString(rdrId("EmployeeNo"))
+                                borrowerIDColumn = "EmployeeNo"
+                            End If
+                        End If
+                    End Using
+                End Using
+            End If
+        End Using
+
+        lblfullname.Text = borrowerName
+        lblborrowertype.Text = borrowerType
+        lblborroweddate.Text = borrowedDateStr
+        lblduedate.Text = dueDateStr
+
+        Dim totalText As String = If(String.IsNullOrWhiteSpace(totalBooksCount), books.Count.ToString(), totalBooksCount)
+        lblbooktotal.Text = books.Count.ToString() & " left (of " & totalText & ")"
+
+        If Not String.IsNullOrWhiteSpace(borrowerIDValue) Then
+            LoadBorrowerDetails(borrowerIDValue, borrowerIDColumn)
+        End If
+
+
+        Dim defChoice As String = DefaultChoice()
+        suppressGridEvents = True
+        Try
+            For Each b As BookItem In books
+                AddBookRow(b.Title, b.Code, b.AccessionID, defChoice, True)
+            Next
+        Finally
+            suppressGridEvents = False
+        End Try
+
+        SyncSelectAll()
+        UpdateActionButtons()
+
+        If defChoice = "Overdue" Then
+            ShowMessage("Loaded " & books.Count.ToString() & " book(s). PAST DUE (" & lblduedate.Text & ") - set to Overdue. Change a book to Damaged/Lost if needed, then click [RETURN].", MsgKind.Warn)
         Else
-            lbldamage.Visible = False
-            cbdamage.Visible = False
-            cbdamage.SelectedIndex = -1
+            ShowMessage("Loaded " & books.Count.ToString() & " book(s), all selected. Uncheck books not being returned or change Status, then click [RETURN].", MsgKind.Info)
         End If
     End Sub
 
-    Private Sub rblost_CheckedChanged(sender As Object, e As EventArgs) Handles rblost.CheckedChanged
-        If rblost.Checked Then
-            rbdamage.Checked = False
-            rboverdue.Checked = False
-        End If
-    End Sub
+    Private Sub LoadBorrowerDetails(ByVal identifierValue As String, ByVal identifierColumn As String)
 
-    Private Sub rboverdue_CheckedChanged(sender As Object, e As EventArgs) Handles rboverdue.CheckedChanged
-        If rboverdue.Checked Then
-            rbdamage.Checked = False
-            rblost.Checked = False
-        End If
-    End Sub
+        lblgrade.Text = ""
+        lbldepartment.Text = ""
+        lblsection.Text = ""
+        lblstrand.Text = ""
+        lbllrn.Text = ""
+        lblemployeeno.Text = ""
 
-    Private Sub chkSelectAll_CheckedChanged(sender As Object, e As EventArgs) Handles chkSelectAll.CheckedChanged
-        cbbooks.Enabled = Not chkSelectAll.Checked
+        Dim com As String = String.Empty
 
-        If chkSelectAll.Checked Then
-            cbbooks.SelectedIndex = -1
-            lblisbnbarcode.Text = "All books are selected will be returned."
-            lblaccessionid.Text = ""
-            lbldetails.Visible = False
+        If identifierColumn = "LRN" Then
+            com = "SELECT Borrower, LRN, Grade, Section, Strand, Department FROM `borrower_tbl` " &
+                  "WHERE `LRN` = @IdentifierValue LIMIT 1"
+        ElseIf identifierColumn = "EmployeeNo" Then
+            com = "SELECT Borrower, EmployeeNo, Department FROM `borrower_tbl` " &
+                  "WHERE `EmployeeNo` = @IdentifierValue LIMIT 1"
         Else
-            lblisbnbarcode.Text = ""
-            lblaccessionid.Text = ""
-            lbldetails.Visible = True
+            Return
+        End If
+
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                Using cmd As New MySqlCommand(com, con)
+                    cmd.Parameters.AddWithValue("@IdentifierValue", identifierValue)
+
+                    Using reader As MySqlDataReader = cmd.ExecuteReader()
+                        If reader.Read() Then
+
+                            If identifierColumn = "LRN" Then
+                                lbllrn.Text = reader("LRN").ToString()
+                                lblgrade.Text = reader("Grade").ToString()
+                                lblsection.Text = reader("Section").ToString()
+                                lblstrand.Text = reader("Strand").ToString()
+                                lbldepartment.Text = reader("Department").ToString()
+                                lblemployeeno.Text = ""
+                            Else
+                                lblemployeeno.Text = reader("EmployeeNo").ToString()
+                                lbldepartment.Text = reader("Department").ToString()
+                                lbllrn.Text = ""
+                                lblgrade.Text = ""
+                                lblsection.Text = ""
+                                lblstrand.Text = ""
+                            End If
+                        Else
+                            lbllrn.Text = "N/A"
+                            lblemployeeno.Text = "N/A"
+
+                            lblgrade.Text = ""
+                            lbldepartment.Text = ""
+                            lblsection.Text = ""
+                            lblstrand.Text = ""
+                        End If
+                    End Using
+                End Using
+            End Using
+
+        Catch ex As Exception
+            MessageBox.Show("Error loading borrower details from borrower_tbl: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+#End Region
+
+#Region "Shared validation and database helpers"
+
+
+    Private Function ValidateChoices(items As List(Of BookItem), dueText As String) As Boolean
+        Dim dueDate As Date
+        Dim hasDue As Boolean = Date.TryParse(dueText, dueDate)
+        Dim pastDue As Boolean = hasDue AndAlso DateTime.Now.Date > dueDate.Date
+
+        For Each b As BookItem In items
+
+            If (b.Choice = "Normal" OrElse b.Choice = "Overdue") AndAlso Not hasDue Then
+                FocusBookRow(b.RowIndex)
+                MessageBox.Show("Due Date format is invalid. Cannot check for Overdue status.", "Date Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return False
+            End If
+
+            If b.Choice = "Normal" AndAlso pastDue Then
+                FocusBookRow(b.RowIndex)
+                MessageBox.Show("'" & b.Title & "' is overdue (Due Date: " & dueText & ")." & Environment.NewLine &
+                                "Please select 'Overdue' (or Damaged / Lost) as its status.",
+                                "Status Conflict", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return False
+            End If
+
+            If b.Choice = "Overdue" AndAlso Not pastDue Then
+                FocusBookRow(b.RowIndex)
+                MessageBox.Show("Cannot set '" & b.Title & "' to Overdue. The current date is not past the Due Date (" & dueText & ").",
+                                "Invalid Status", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return False
+            End If
+        Next
+
+        Return True
+    End Function
+
+    Private Function ConfirmLost(items As List(Of BookItem)) As Boolean
+        Dim lostCount As Integer = 0
+        For Each b As BookItem In items
+            If b.Choice = "Lost" Then lostCount += 1
+        Next
+        If lostCount = 0 Then Return True
+
+        Return MessageBox.Show(lostCount.ToString() & " book(s) will be marked as LOST. Do you want to continue?",
+                               "Confirm Lost Book", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
+    End Function
+
+    Private Sub InsertReturningRow(con As MySqlConnection, trans As MySqlTransaction, returnedBooks As String, bookTotal As Integer,
+                                   borrowedDate As String, dueDate As String, transNo As String, info As StatusInfo)
+
+        Dim insert_com As String = "INSERT INTO `returning_tbl` " &
+                                   "(`Borrower`, `LRN`, `EmployeeNo`, `FullName`, `Department`, `Grade`, `Section`, `Strand`, `ReturnedBook`, `BookTotal`, `BorrowedDate`, `DueDate`, `ReturnDate`, `TransactionReceipt`, `Status`, `BorrowerStatus`) " &
+                                   "VALUES (@borrowerType, @lrn, @empNo, @fullName, @dept, @grade, @section, @strand, @returnedBook, @bookTotal, @borrowDate, @dueDate, @returnDate, @transNo, @bookStatus, @borrowerStatus)"
+
+        Using cmd As New MySqlCommand(insert_com, con, trans)
+            cmd.Parameters.AddWithValue("@borrowerType", lblborrowertype.Text)
+            cmd.Parameters.AddWithValue("@lrn", ToDbValue(lbllrn.Text))
+            cmd.Parameters.AddWithValue("@empNo", ToDbValue(lblemployeeno.Text))
+            cmd.Parameters.AddWithValue("@fullName", lblfullname.Text)
+            cmd.Parameters.AddWithValue("@dept", ToDbValue(lbldepartment.Text))
+            cmd.Parameters.AddWithValue("@grade", ToDbValue(lblgrade.Text))
+            cmd.Parameters.AddWithValue("@section", ToDbValue(lblsection.Text))
+            cmd.Parameters.AddWithValue("@strand", ToDbValue(lblstrand.Text))
+            cmd.Parameters.AddWithValue("@returnedBook", returnedBooks)
+            cmd.Parameters.AddWithValue("@bookTotal", bookTotal)
+            cmd.Parameters.AddWithValue("@borrowDate", borrowedDate)
+            cmd.Parameters.AddWithValue("@dueDate", dueDate)
+            cmd.Parameters.AddWithValue("@returnDate", DateTime.Now.ToShortDateString())
+            cmd.Parameters.AddWithValue("@transNo", transNo)
+            cmd.Parameters.AddWithValue("@bookStatus", info.BookStatus)
+            cmd.Parameters.AddWithValue("@borrowerStatus", info.BorrowerStatus)
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Private Sub InsertStudentPenalty(con As MySqlConnection, trans As MySqlTransaction, transNo As String, dueDate As String, info As StatusInfo)
+        Dim insert_penalty_com As String = "INSERT INTO `pstudent_tbl` " &
+                                           "(`Borrower`, `TransactionNumber`, `Lrn`, `Name`, `DueDate`, `BookStatus`, `BorrowerStatus`) " &
+                                           "VALUES (@borrowerType, @transNo, @lrn, @fullName, @dueDate, @bookStatus, @borrowerStatus)"
+
+        Using cmd As New MySqlCommand(insert_penalty_com, con, trans)
+            cmd.Parameters.AddWithValue("@borrowerType", lblborrowertype.Text)
+            cmd.Parameters.AddWithValue("@transNo", transNo)
+            cmd.Parameters.AddWithValue("@lrn", ToDbValue(lbllrn.Text))
+            cmd.Parameters.AddWithValue("@fullName", lblfullname.Text)
+            cmd.Parameters.AddWithValue("@dueDate", dueDate)
+            cmd.Parameters.AddWithValue("@bookStatus", info.BookStatus)
+            cmd.Parameters.AddWithValue("@borrowerStatus", info.BorrowerStatus)
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
+
+
+    Private Function ApplyBookStatus(con As MySqlConnection, trans As MySqlTransaction, accessionID As String, bookTitle As String,
+                                     newAccessionStatus As String, fromBorrowed As Boolean) As String
+
+        Dim oldStatus As String = "N/A"
+        Dim isbn As String = ""
+        Dim barcode As String = ""
+        Dim hasAccession As Boolean = Not String.IsNullOrWhiteSpace(accessionID) AndAlso accessionID <> "N/A"
+
+        If hasAccession Then
+            Using cmd As New MySqlCommand("SELECT `Status`, `ISBN`, `Barcode` FROM `acession_tbl` WHERE `AccessionID` = @accessionId LIMIT 1", con, trans)
+                cmd.Parameters.AddWithValue("@accessionId", accessionID)
+                Using rdr As MySqlDataReader = cmd.ExecuteReader()
+                    If rdr.Read() Then
+                        oldStatus = Convert.ToString(rdr("Status")).Trim()
+                        isbn = Convert.ToString(rdr("ISBN")).Trim()
+                        barcode = Convert.ToString(rdr("Barcode")).Trim()
+                    End If
+                End Using
+            End Using
+
+            Using upd As New MySqlCommand("UPDATE `acession_tbl` SET `Status` = @newStatus WHERE `AccessionID` = @accessionId", con, trans)
+                upd.Parameters.AddWithValue("@newStatus", newAccessionStatus)
+                upd.Parameters.AddWithValue("@accessionId", accessionID)
+                upd.ExecuteNonQuery()
+            End Using
+        End If
+
+        Dim oldAvailable As Boolean = (Not fromBorrowed) AndAlso oldStatus.Equals("Available", StringComparison.OrdinalIgnoreCase)
+        Dim newAvailable As Boolean = newAccessionStatus.Equals("Available", StringComparison.OrdinalIgnoreCase)
+        Dim delta As Integer = If(newAvailable, 1, 0) - If(oldAvailable, 1, 0)
+
+        If delta <> 0 Then
+            AdjustQuantity(con, trans, isbn, barcode, bookTitle, delta)
+        End If
+
+        Return oldStatus
+    End Function
+
+    Private Sub AdjustQuantity(con As MySqlConnection, trans As MySqlTransaction, isbn As String, barcode As String, bookTitle As String, delta As Integer)
+        Dim op As String = If(delta > 0, "+ 1", "- 1")
+        Dim identifier As String = If(Not String.IsNullOrWhiteSpace(isbn), isbn, barcode)
+        Dim identifierColumn As String = If(Not String.IsNullOrWhiteSpace(isbn), "ISBN", "Barcode")
+        Dim affected As Integer = 0
+
+        If Not String.IsNullOrWhiteSpace(identifier) Then
+            Dim sql As String = "UPDATE `acquisition_tbl` SET `Quantity` = `Quantity` " & op & " WHERE `" & identifierColumn & "` = @identifier"
+            If delta < 0 Then sql &= " AND `Quantity` > 0"
+            Using cmd As New MySqlCommand(sql, con, trans)
+                cmd.Parameters.AddWithValue("@identifier", identifier)
+                affected = cmd.ExecuteNonQuery()
+            End Using
+        End If
+
+
+        If affected = 0 AndAlso delta > 0 Then
+            Using cmd As New MySqlCommand("UPDATE `acquisition_tbl` SET `Quantity` = `Quantity` + 1 WHERE `BookTitle` = @bookTitle", con, trans)
+                cmd.Parameters.AddWithValue("@bookTitle", bookTitle)
+                cmd.ExecuteNonQuery()
+            End Using
         End If
     End Sub
+
+    Private Sub DeleteBorrowingRow(con As MySqlConnection, trans As MySqlTransaction, transNo As String, b As BookItem)
+        Dim affected As Integer = 0
+        Dim hasAccession As Boolean = Not String.IsNullOrWhiteSpace(b.AccessionID) AndAlso b.AccessionID <> "N/A"
+
+        If hasAccession Then
+            Using cmd As New MySqlCommand("DELETE FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle AND `AccessionID` = @accessionId LIMIT 1", con, trans)
+                cmd.Parameters.AddWithValue("@transNo", transNo)
+                cmd.Parameters.AddWithValue("@bookTitle", b.Title)
+                cmd.Parameters.AddWithValue("@accessionId", b.AccessionID)
+                affected = cmd.ExecuteNonQuery()
+            End Using
+        End If
+
+        If affected = 0 Then
+            Using cmd As New MySqlCommand("DELETE FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle LIMIT 1", con, trans)
+                cmd.Parameters.AddWithValue("@transNo", transNo)
+                cmd.Parameters.AddWithValue("@bookTitle", b.Title)
+                cmd.ExecuteNonQuery()
+            End Using
+        End If
+    End Sub
+
+    Private Function CountActiveBooksTx(con As MySqlConnection, trans As MySqlTransaction, transNo As String) As Integer
+        Using cmd As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo", con, trans)
+            cmd.Parameters.AddWithValue("@transNo", transNo)
+            Return Convert.ToInt32(cmd.ExecuteScalar())
+        End Using
+    End Function
+
+    Private Function CountActiveBooks(transNo As String) As Integer
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                Using cmd As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo", con)
+                    cmd.Parameters.AddWithValue("@transNo", transNo)
+                    Return Convert.ToInt32(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            MessageBox.Show("Error checking the transaction: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return -1
+        End Try
+    End Function
+
+    Private Sub RefreshOpenForms()
+        Try
+            For Each frm As Form In Application.OpenForms
+                If TypeOf frm Is AuditTrail Then DirectCast(frm, AuditTrail).refreshaudit()
+                If TypeOf frm Is Accession Then DirectCast(frm, Accession).RefreshAccessionData()
+                If TypeOf frm Is Acquisition2 Then DirectCast(frm, Acquisition2).refreshData()
+                If TypeOf frm Is Penalty Then DirectCast(frm, Penalty).refreshpenalty()
+                If TypeOf frm Is MainForm Then
+                    DirectCast(frm, MainForm).lblborrowcount()
+                    DirectCast(frm, MainForm).lblreturncount()
+                    DirectCast(frm, MainForm).lbltotalbookscount()
+                End If
+            Next
+        Catch
+        End Try
+    End Sub
+
+#End Region
+
+#Region "RETURN"
 
     Private Sub btnreturn_Click(sender As Object, e As EventArgs) Handles btnreturn.Click
 
 
         If loadedFromHistory Then
-
-            Dim histTrans As String = txttransactionreceipt.Text.Trim()
-
-            If histTrans.Length > 12 Then
-                histTrans = histTrans.Substring(histTrans.Length - 12)
-            End If
-
-            Dim activeCount As Integer = 0
-
-            Try
-                Using chk As New MySqlConnection(GlobalVarsModule.connectionString)
-                    chk.Open()
-
-                    Using chkCmd As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo", chk)
-                        chkCmd.Parameters.AddWithValue("@transNo", histTrans)
-                        activeCount = Convert.ToInt32(chkCmd.ExecuteScalar())
-                    End Using
-                End Using
-            Catch ex As Exception
-                MessageBox.Show("Error checking the transaction: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Return
-            End Try
-
-            If activeCount = 0 Then
-                MessageBox.Show("All books in this transaction have already been returned." & Environment.NewLine & Environment.NewLine &
-                                "To change the status of a returned book, select the book and click [EDIT]. To return another transaction, scan its receipt.",
-                                "Transaction Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                Return
-            End If
-
-            txttransactionreceipt.Text = ""
-            txttransactionreceipt.Text = histTrans
-
-            MessageBox.Show("The remaining borrowed book(s) of this transaction have been loaded." & Environment.NewLine &
-                            "Please select the book (or 'All') and the status, then click [RETURN].",
-                            "Transaction Loaded", MessageBoxButtons.OK, MessageBoxIcon.Information)
-
+            LoadRemainingFromHistory()
             Return
-
         End If
 
         Dim TransactionNo As String = txttransactionreceipt.Text.Trim()
-        Dim booksToReturn As New List(Of String)
-        Dim bookStatus As String = "Normal"
-        Dim newAccessionStatus As String = "Available"
-        Dim bookStatusDescription As String = String.Empty
-        Dim borrowerStatus As String = "NOT PENALIZED"
-
-
-
-        If Not rboverdue.Checked AndAlso Not rbdamage.Checked AndAlso Not rblost.Checked Then
-            AutoSetOverdueStatus()
+        If TransactionNo.Length > 12 Then
+            TransactionNo = TransactionNo.Substring(TransactionNo.Length - 12)
         End If
 
-
-        If rboverdue.Checked Then
-            Dim dueDateString As String = lblduedate.Text
-            Dim dueDate As Date
-
-            If Date.TryParse(dueDateString, dueDate) Then
-                If DateTime.Now.Date <= dueDate.Date Then
-                    MessageBox.Show("Cannot set status to Overdue. The current date is not past the Due Date (" & dueDateString & ").", "Invalid Status", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    rboverdue.Checked = False
-                    Return
-                End If
-            Else
-                MessageBox.Show("Due Date format is invalid. Cannot check for Overdue status.", "Date Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Return
-            End If
-
-            bookStatus = "Overdue"
-            newAccessionStatus = "Available"
-            bookStatusDescription = "Overdue"
-            borrowerStatus = "NOT PENALIZED"
-
-        ElseIf rbdamage.Checked Then
-            If cbdamage.SelectedItem Is Nothing Then
-                MessageBox.Show("Please select the level of damage (Minor, Major, Irreparable).", "Damage Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                Return
-            End If
-
-            Dim selectedDamage As String = cbdamage.SelectedItem.ToString()
-
-            bookStatus = "Damaged (" & selectedDamage & ")"
-            bookStatusDescription = "Damaged"
-            borrowerStatus = "NOT PENALIZED"
-
-
-            If selectedDamage.Equals("Minor", StringComparison.OrdinalIgnoreCase) Then
-                newAccessionStatus = "Available"
-            Else
-                newAccessionStatus = "Damaged"
-            End If
-
-        ElseIf rblost.Checked Then
-            bookStatus = "Lost"
-            newAccessionStatus = "Lost"
-            bookStatusDescription = "Lost"
-            borrowerStatus = "NOT PENALIZED"
-
-        Else
-
-
-            Dim dueDateStringCheck As String = lblduedate.Text
-            Dim dueDateCheck As Date
-
-            If Date.TryParse(dueDateStringCheck, dueDateCheck) Then
-
-                If DateTime.Now.Date > dueDateCheck.Date Then
-                    MessageBox.Show("Book is overdue. Please select 'Overdue' status.", "Status Conflict", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    Return
-                End If
-            Else
-
-                MessageBox.Show("Due Date format is invalid. Cannot check for Overdue status.", "Date Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Return
-            End If
-
-
-            bookStatus = "Normal"
-            newAccessionStatus = "Available"
-            bookStatusDescription = "Normal Return"
-            borrowerStatus = "N/A"
-        End If
-
-
-        If String.IsNullOrWhiteSpace(lblfullname.Text) OrElse cbbooks.Items.Count = 0 Then
+        If String.IsNullOrWhiteSpace(lblfullname.Text) OrElse dgvBooks.Rows.Count = 0 Then
             MessageBox.Show("Please load a valid transaction receipt first.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
 
-        If chkSelectAll.Checked Then
-            For Each item As Object In cbbooks.Items
-                booksToReturn.Add(item.ToString())
-            Next
-        ElseIf cbbooks.SelectedItem IsNot Nothing Then
-            booksToReturn.Add(cbbooks.SelectedItem.ToString())
-        Else
-            MessageBox.Show("Please select a book or check 'All' to return.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        Dim items As List(Of BookItem) = CollectCheckedBooks()
+        If items.Count = 0 Then
+            MessageBox.Show("Please check at least one book to return.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        If Not ValidateChoices(items, lblduedate.Text) Then Return
+        If Not ConfirmLost(items) Then Return
+
+        Dim isStudent As Boolean = lblborrowertype.Text.Trim().Equals("Student", StringComparison.OrdinalIgnoreCase)
+        Dim groups As Dictionary(Of String, List(Of BookItem)) = GroupByChoice(items)
+        Dim remainingAfter As Integer = 0
+        Dim trans As MySqlTransaction = Nothing
+
+        Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+            Try
+                con.Open()
+                trans = con.BeginTransaction()
+
+
+                For Each kv As KeyValuePair(Of String, List(Of BookItem)) In groups
+                    Dim info As StatusInfo = ResolveStatus(kv.Key)
+                    InsertReturningRow(con, trans, TitlesOf(kv.Value), kv.Value.Count, lblborroweddate.Text, lblduedate.Text, TransactionNo, info)
+
+                    If isStudent AndAlso kv.Key <> "Normal" Then
+                        InsertStudentPenalty(con, trans, TransactionNo, lblduedate.Text, info)
+                    End If
+                Next
+
+                For Each b As BookItem In items
+                    Dim info As StatusInfo = ResolveStatus(b.Choice)
+                    ApplyBookStatus(con, trans, b.AccessionID, b.Title, info.AccessionStatus, True)
+                    DeleteBorrowingRow(con, trans, TransactionNo, b)
+                Next
+
+
+                remainingAfter = CountActiveBooksTx(con, trans, TransactionNo)
+                If remainingAfter = 0 Then
+                    Using delReceipt As New MySqlCommand("DELETE FROM `printreceipt_tbl` WHERE `TransactionReceipt` = @transNo", con, trans)
+                        delReceipt.Parameters.AddWithValue("@transNo", TransactionNo)
+                        delReceipt.ExecuteNonQuery()
+                    End Using
+                End If
+
+                trans.Commit()
+
+            Catch ex As Exception
+                Try
+                    If trans IsNot Nothing Then trans.Rollback()
+                Catch
+                End Try
+                MessageBox.Show("Error during book return: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End Try
+        End Using
+
+        Dim returnedTitles As String = TitlesOf(items)
+        Dim statusSummary As String = String.Join(", ", New List(Of String)(groups.Keys).ToArray())
+
+        Try
+            GlobalVarsModule.LogAudit(
+                actionType:="ADD",
+                formName:="BOOK RETURN",
+                description:=$"Returned {items.Count} book(s) for transaction {TransactionNo}. Status: {statusSummary}.",
+                recordID:=TransactionNo,
+                oldValue:=$"Borrower: {lblfullname.Text}",
+                newValue:=$"Returned Books: {returnedTitles}"
+            )
+        Catch
+        End Try
+
+        RefreshOpenForms()
+
+        Dim finalStatus As String = GetPenaltyStatus(TransactionNo)
+
+        Dim msg As String = "Returned " & items.Count.ToString() & " book(s) successfully."
+        If remainingAfter > 0 Then
+            msg &= " " & remainingAfter.ToString() & " book(s) of that transaction are still unreturned."
+        End If
+
+        ResetForm()
+        RefreshReturningData()
+        ShowMessage(msg, MsgKind.Success)
+    End Sub
+
+    Private Sub LoadRemainingFromHistory()
+        Dim histTrans As String = txttransactionreceipt.Text.Trim()
+        If histTrans.Length > 12 Then
+            histTrans = histTrans.Substring(histTrans.Length - 12)
+        End If
+
+        Dim activeCount As Integer = CountActiveBooks(histTrans)
+        If activeCount < 0 Then Return
+
+        If activeCount = 0 Then
+            MessageBox.Show("All books in this transaction have already been returned." & Environment.NewLine & Environment.NewLine &
+                            "To change the status of a returned book, change its Status and click [UPDATE]. To return another transaction, scan its receipt.",
+                            "Transaction Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
 
 
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim trans As MySqlTransaction = Nothing
-
-        Try
-            con.Open()
-            trans = con.BeginTransaction()
-
-            Dim returnedBookTitles As String = String.Join(" | ", booksToReturn)
-
-            Dim insert_com As String = "INSERT INTO `returning_tbl` " &
-                             "(`Borrower`, `LRN`, `EmployeeNo`, `FullName`, `Department`, `Grade`, `Section`, `Strand`, `ReturnedBook`, `BookTotal`, `BorrowedDate`, `DueDate`, `ReturnDate`, `TransactionReceipt`, `Status`, `BorrowerStatus`) " &
-                             "VALUES (@borrowerType, @lrn, @empNo, @fullName, @dept, @grade, @section, @strand, @returnedBook, @bookTotal, @borrowDate, @dueDate, @returnDate, @transNo, @bookStatus, @borrowerStatus)"
-
-            Using insert_cmd As New MySqlCommand(insert_com, con, trans)
-                insert_cmd.Parameters.AddWithValue("@borrowerType", lblborrowertype.Text)
-                insert_cmd.Parameters.AddWithValue("@lrn", If(String.IsNullOrWhiteSpace(lbllrn.Text) OrElse lbllrn.Text = "N/A", Nothing, lbllrn.Text))
-                insert_cmd.Parameters.AddWithValue("@empNo", If(String.IsNullOrWhiteSpace(lblemployeeno.Text) OrElse lblemployeeno.Text = "N/A", Nothing, lblemployeeno.Text))
-                insert_cmd.Parameters.AddWithValue("@fullName", lblfullname.Text)
-                insert_cmd.Parameters.AddWithValue("@dept", If(String.IsNullOrWhiteSpace(lbldepartment.Text), Nothing, lbldepartment.Text))
-                insert_cmd.Parameters.AddWithValue("@grade", If(String.IsNullOrWhiteSpace(lblgrade.Text), Nothing, lblgrade.Text))
-                insert_cmd.Parameters.AddWithValue("@section", If(String.IsNullOrWhiteSpace(lblsection.Text), Nothing, lblsection.Text))
-                insert_cmd.Parameters.AddWithValue("@strand", If(String.IsNullOrWhiteSpace(lblstrand.Text), Nothing, lblstrand.Text))
-                insert_cmd.Parameters.AddWithValue("@returnedBook", returnedBookTitles)
-                insert_cmd.Parameters.AddWithValue("@bookTotal", booksToReturn.Count)
-                insert_cmd.Parameters.AddWithValue("@borrowDate", lblborroweddate.Text)
-                insert_cmd.Parameters.AddWithValue("@dueDate", lblduedate.Text)
-                insert_cmd.Parameters.AddWithValue("@returnDate", DateTime.Now.ToShortDateString())
-                insert_cmd.Parameters.AddWithValue("@transNo", TransactionNo)
-                insert_cmd.Parameters.AddWithValue("@bookStatus", bookStatus)
-                insert_cmd.Parameters.AddWithValue("@borrowerStatus", borrowerStatus)
-                insert_cmd.ExecuteNonQuery()
-            End Using
-
-            If (rboverdue.Checked OrElse rbdamage.Checked OrElse rblost.Checked) AndAlso lblborrowertype.Text.Trim().Equals("Student", StringComparison.OrdinalIgnoreCase) Then
-                Dim insert_penalty_com As String = "INSERT INTO `pstudent_tbl` " &
-                                           "(`Borrower`, `TransactionNumber`, `Lrn`, `Name`, `DueDate`, `BookStatus`, `BorrowerStatus`) " &
-                                           "VALUES (@borrowerType, @transNo, @lrn, @fullName, @dueDate, @bookStatus, @borrowerStatus)"
-
-                Using insert_penalty_cmd As New MySqlCommand(insert_penalty_com, con, trans)
-                    insert_penalty_cmd.Parameters.AddWithValue("@borrowerType", lblborrowertype.Text)
-                    insert_penalty_cmd.Parameters.AddWithValue("@transNo", TransactionNo)
-                    insert_penalty_cmd.Parameters.AddWithValue("@lrn", If(String.IsNullOrWhiteSpace(lbllrn.Text) OrElse lbllrn.Text = "N/A", Nothing, lbllrn.Text))
-                    insert_penalty_cmd.Parameters.AddWithValue("@fullName", lblfullname.Text)
-                    insert_penalty_cmd.Parameters.AddWithValue("@dueDate", lblduedate.Text)
-                    insert_penalty_cmd.Parameters.AddWithValue("@bookStatus", bookStatus)
-                    insert_penalty_cmd.Parameters.AddWithValue("@borrowerStatus", borrowerStatus)
-                    insert_penalty_cmd.ExecuteNonQuery()
-                End Using
-            End If
-
-
-            For Each bookTitle As String In booksToReturn
-                Dim get_accession_com As String = "SELECT `AccessionID` FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle LIMIT 1"
-                Dim accessionID As String = String.Empty
-
-                Using get_accession_cmd As New MySqlCommand(get_accession_com, con, trans)
-                    get_accession_cmd.Parameters.AddWithValue("@transNo", TransactionNo)
-                    get_accession_cmd.Parameters.AddWithValue("@bookTitle", bookTitle)
-                    Dim result As Object = get_accession_cmd.ExecuteScalar()
-                    If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
-                        accessionID = result.ToString()
-                    End If
-                End Using
-
-                Dim deletereceipt As String = "DELETE FROM `printreceipt_tbl` WHERE `TransactionReceipt` = @transNo"
-
-                Using deletePenalty_cmd As New MySqlCommand(deletereceipt, con, trans)
-                    deletePenalty_cmd.Parameters.AddWithValue("@transNo", TransactionNo)
-                    deletePenalty_cmd.ExecuteNonQuery()
-                End Using
-
-                If Not String.IsNullOrWhiteSpace(accessionID) Then
-                    Dim update_accession_com As String = "UPDATE `acession_tbl` SET `Status` = @newStatus WHERE `AccessionID` = @accessionId"
-                    Using update_accession_cmd As New MySqlCommand(update_accession_com, con, trans)
-                        update_accession_cmd.Parameters.AddWithValue("@newStatus", newAccessionStatus)
-                        update_accession_cmd.Parameters.AddWithValue("@accessionId", accessionID)
-                        update_accession_cmd.ExecuteNonQuery()
-                    End Using
-                End If
-
-                If newAccessionStatus = "Available" OrElse (newAccessionStatus = "Damaged" AndAlso bookStatus.Contains("Minor")) Then
-                    Dim update_acquisition_com As String = "UPDATE `acquisition_tbl` SET `Quantity` = `Quantity` + 1 WHERE `BookTitle` = @bookTitle"
-                    Using update_acquisition_cmd As New MySqlCommand(update_acquisition_com, con, trans)
-                        update_acquisition_cmd.Parameters.AddWithValue("@bookTitle", bookTitle)
-                        update_acquisition_cmd.ExecuteNonQuery()
-                    End Using
-                End If
-
-                Dim delete_com As String = "DELETE FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle LIMIT 1"
-                Using delete_cmd As New MySqlCommand(delete_com, con, trans)
-                    delete_cmd.Parameters.AddWithValue("@transNo", TransactionNo)
-                    delete_cmd.Parameters.AddWithValue("@bookTitle", bookTitle)
-                    delete_cmd.ExecuteNonQuery()
-                End Using
-            Next
-
-
-            trans.Commit()
-
-            Try
-                System.Threading.Tasks.Task.Run(Sub()
-
-                                                End Sub)
-            Catch
-            End Try
-
-
-            GlobalVarsModule.LogAudit(
-        actionType:="ADD",
-        formName:="BOOK RETURN",
-        description:=$"Returned {booksToReturn.Count} book(s) for transaction {TransactionNo}. Status: {bookStatusDescription}.",
-        recordID:=TransactionNo,
-        oldValue:=$"Borrower: {lblfullname.Text}",
-        newValue:=$"Returned Books: {String.Join(" | ", booksToReturn)}"
-    )
-
-            For Each form In Application.OpenForms
-                If TypeOf form Is AuditTrail Then DirectCast(form, AuditTrail).refreshaudit()
-                If TypeOf form Is Accession Then DirectCast(form, Accession).RefreshAccessionData()
-                If TypeOf form Is MainForm Then
-                    DirectCast(form, MainForm).lblborrowcount()
-                    DirectCast(form, MainForm).lblreturncount()
-                End If
-            Next
-
-            MessageBox.Show($"{booksToReturn.Count} book(s) returned successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            clear_click(sender, e)
-            RefreshReturningData()
-
-            Dim finalStatus As String = GetPenaltyStatus(TransactionNo)
-
-
-        Catch ex As Exception
-            trans?.Rollback()
-            MessageBox.Show("Error during book return: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        Finally
-            If con.State = ConnectionState.Open Then con.Close()
-        End Try
+        txttransactionreceipt.Text = ""
+        txttransactionreceipt.Text = histTrans
     End Sub
 
+#End Region
+
+#Region "EDIT (change the status of an already-returned book)"
 
     Private Sub btnedit_Click(sender As Object, e As EventArgs) Handles btnedit.Click
 
-
-        If DataGridView1.SelectedRows.Count = 0 Then
-            MessageBox.Show("Please select a record from the history to edit the status.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        If Not loadedFromHistory OrElse currentHistoryID <= 0 Then
+            MessageBox.Show("Please select a record from the history table first, then change the Status of the book(s) you want to update.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
 
-        Dim selectedRow As DataGridViewRow = DataGridView1.SelectedRows(0)
-        Dim transacReceipt As String = txttransactionreceipt.Text
+        Dim transacReceipt As String = txttransactionreceipt.Text.Trim()
 
-
-        Dim penaltyStatus As String = GetPenaltyStatus(transacReceipt)
-
-        If penaltyStatus = "PENALIZED" Then
+        If GetPenaltyStatus(transacReceipt) = "PENALIZED" Then
             MessageBox.Show("Cannot edit status. The penalty for this transaction has already been settled.", "Operation Not Allowed", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
-            clear_details_only()
+            ResetForm()
+            Return
+        End If
+
+        Dim checkedBooks As List(Of BookItem) = CollectCheckedBooks()
+        If checkedBooks.Count = 0 Then
+            MessageBox.Show("Please check the book(s) you want to change.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        Dim changed As New List(Of BookItem)
+        For Each b As BookItem In checkedBooks
+            If b.Choice <> b.OriginalChoice Then changed.Add(b)
+        Next
+
+        If changed.Count = 0 Then
+            MessageBox.Show("No new status is selected. Change the Status of the checked book(s) first.", "Nothing to Update", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
 
 
-        If cbbooks.SelectedItem Is Nothing Then
-            MessageBox.Show("Please select the specific book from the list (dropdown) to change its status.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
+        Dim origBooks As New List(Of String)
+        Dim borrowedDateStr As String = ""
+        Dim dueDateStr As String = ""
+        Dim rowFound As Boolean = False
 
-
-        Dim bookToSplitTitle As String = cbbooks.SelectedItem.ToString()
-        Dim originalID As Integer = Convert.ToInt32(selectedRow.Cells("ID").Value)
-        Dim originalBookTotal As Integer = Convert.ToInt32(selectedRow.Cells("BookTotal").Value)
-        Dim currentStatus As String = selectedRow.Cells("Status").Value?.ToString()
-
-
-        Dim oldAccessionStatus As String = String.Empty
-        Dim tempCon As New MySqlConnection(GlobalVarsModule.connectionString)
         Try
-            tempCon.Open()
-
-            Dim get_old_accession_status_com As String = "SELECT T1.Status FROM acession_tbl T1 JOIN borrowinghistory_tbl T2 ON T1.AccessionID = T2.AccessionID WHERE T2.TransactionReceipt = @transNo AND T2.BookTitle = @bookTitle LIMIT 1"
-            Using get_old_accession_status_cmd As New MySqlCommand(get_old_accession_status_com, tempCon)
-                get_old_accession_status_cmd.Parameters.AddWithValue("@transNo", transacReceipt)
-                get_old_accession_status_cmd.Parameters.AddWithValue("@bookTitle", bookToSplitTitle)
-                Dim result As Object = get_old_accession_status_cmd.ExecuteScalar()
-                If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
-                    oldAccessionStatus = result.ToString()
-                Else
-                    oldAccessionStatus = "N/A or Missing in Accession Table"
-                End If
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                Using cmd As New MySqlCommand("SELECT `ReturnedBook`, `BorrowedDate`, `DueDate` FROM `returning_tbl` WHERE `ID` = @id", con)
+                    cmd.Parameters.AddWithValue("@id", currentHistoryID)
+                    Using rdr As MySqlDataReader = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            rowFound = True
+                            Dim s As String = Convert.ToString(rdr("ReturnedBook"))
+                            origBooks.AddRange(s.Split(New String() {" | "}, StringSplitOptions.RemoveEmptyEntries))
+                            borrowedDateStr = Convert.ToString(rdr("BorrowedDate"))
+                            dueDateStr = Convert.ToString(rdr("DueDate"))
+                        End If
+                    End Using
+                End Using
             End Using
         Catch ex As Exception
-            oldAccessionStatus = "Error Fetching Status"
-        Finally
-            If tempCon.State = ConnectionState.Open Then tempCon.Close()
+            MessageBox.Show("Error reading the history record: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return
         End Try
 
+        If Not rowFound Then
+            MessageBox.Show("The selected history record no longer exists. Please select it again.", "Record Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            ResetForm()
+            RefreshReturningData()
+            Return
+        End If
 
-        Dim accessionID As String = String.Empty
-
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim trans As MySqlTransaction = Nothing
-
-        Try
-            con.Open()
-
-            Dim bookStatus As String = "Normal"
-            Dim newAccessionStatus As String = "Available"
-            Dim bookStatusDescription As String = "Normal"
-            Dim borrowerStatus As String = "N/A"
-
-            If rbdamage.Checked Then
-                If cbdamage.SelectedItem Is Nothing Then
-                    MessageBox.Show("Please select the level of damage (Minor, Major, Irreparable).", "Damage Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    Return
-                End If
-
-                Dim selectedDamage As String = cbdamage.SelectedItem.ToString()
-
-                bookStatus = "Damaged (" & selectedDamage & ")"
-                bookStatusDescription = "Damaged"
-                borrowerStatus = "NOT PENALIZED"
-
-
-                If selectedDamage.Equals("Minor", StringComparison.OrdinalIgnoreCase) Then
-                    newAccessionStatus = "Available"
-                Else
-                    newAccessionStatus = "Damaged"
-                End If
-
-            ElseIf rblost.Checked Then
-                bookStatus = "Lost"
-                newAccessionStatus = "Lost"
-                bookStatusDescription = "Lost"
-                borrowerStatus = "NOT PENALIZED"
-
-            ElseIf rboverdue.Checked Then
-                Dim dueDateString As String = selectedRow.Cells("DueDate").Value?.ToString()
-                Dim dueDate As Date
-
-                If Date.TryParse(dueDateString, dueDate) Then
-                    If DateTime.Now.Date <= dueDate.Date Then
-                        MessageBox.Show("Cannot change status to Overdue. The current date is not past the original Due Date (" & dueDateString & ").", "Invalid Status", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                        rboverdue.Checked = False
-                        Return
-                    End If
-                Else
-                    MessageBox.Show("Due Date format is invalid. Cannot check for Overdue status.", "Date Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                    Return
-                End If
-
-                bookStatus = "Overdue"
-                newAccessionStatus = "Available"
-                bookStatusDescription = "Overdue"
-                borrowerStatus = "NOT PENALIZED"
-
-            Else
-                Dim dueDateStringCheck As String = selectedRow.Cells("DueDate").Value?.ToString()
-                Dim dueDateCheck As Date
-
-                If Date.TryParse(dueDateStringCheck, dueDateCheck) Then
-                    If DateTime.Now.Date > dueDateCheck.Date Then
-                        MessageBox.Show("Cannot edit as normal. This book is already overdue, Please select another status.", "Status Conflict", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                        Return
-                    End If
-                Else
-                End If
-
-                If currentStatus IsNot Nothing AndAlso currentStatus.ToLower().Contains("normal") Then
-                    If MessageBox.Show("No new status is selected. Do you want to proceed and keep the status as 'Normal'?", "Confirm Edit", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.No Then
-                        Return
-                    End If
-                    borrowerStatus = "N/A"
-                End If
-            End If
-
-
-            Dim get_accession_com As String = "SELECT `AccessionID` FROM `borrowinghistory_tbl` WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle LIMIT 1"
-
-            Using get_accession_cmd As New MySqlCommand(get_accession_com, con)
-                get_accession_cmd.Parameters.AddWithValue("@transNo", transacReceipt)
-                get_accession_cmd.Parameters.AddWithValue("@bookTitle", bookToSplitTitle)
-
-                Dim result As Object = get_accession_cmd.ExecuteScalar()
-                If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
-                    accessionID = result.ToString()
-                End If
-            End Using
-
-            If accessionID = "N/A" OrElse String.IsNullOrWhiteSpace(accessionID) Then
-                MessageBox.Show("Cannot proceed with edit. AccessionID for the selected book is missing from the borrowing history. Please ensure the book details are loaded correctly.", "Accession ID Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        For Each b As BookItem In changed
+            If Not origBooks.Contains(b.Title) Then
+                MessageBox.Show("'" & b.Title & "' is no longer part of this history record. Please select the record again.", "Record Changed", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                ResetForm()
+                RefreshReturningData()
                 Return
             End If
 
-
-            trans = con.BeginTransaction()
-
-
-            Dim update_accession_com As String = "UPDATE `acession_tbl` SET `Status` = @newStatus WHERE `AccessionID` = @accessionId"
-            Using update_accession_cmd As New MySqlCommand(update_accession_com, con, trans)
-                update_accession_cmd.Parameters.AddWithValue("@newStatus", newAccessionStatus)
-                update_accession_cmd.Parameters.AddWithValue("@accessionId", accessionID)
-                update_accession_cmd.ExecuteNonQuery()
-            End Using
-
-
-            Dim identifier_isbn As String = String.Empty
-            Dim identifier_barcode As String = String.Empty
-            Dim get_identifiers_com As String = "SELECT ISBN, Barcode FROM acession_tbl WHERE AccessionID = @accessionId"
-            Using get_identifiers_cmd As New MySqlCommand(get_identifiers_com, con, trans)
-                get_identifiers_cmd.Parameters.AddWithValue("@accessionId", accessionID)
-
-
-                Using reader As MySqlDataReader = get_identifiers_cmd.ExecuteReader()
-                    If reader.Read() Then
-                        identifier_isbn = If(reader("ISBN") Is DBNull.Value, String.Empty, reader("ISBN").ToString().Trim())
-                        identifier_barcode = If(reader("Barcode") Is DBNull.Value, String.Empty, reader("Barcode").ToString().Trim())
-                    End If
-                End Using
-            End Using
-
-            Dim quantityUpdated As Boolean = False
-            Dim identifierToUpdate As String = If(Not String.IsNullOrWhiteSpace(identifier_isbn), identifier_isbn, identifier_barcode)
-            Dim identifierColumn As String = If(Not String.IsNullOrWhiteSpace(identifier_isbn), "ISBN", "Barcode")
-
-
-            If bookStatus = "Lost" AndAlso oldAccessionStatus.ToUpper() <> "LOST" Then
-
-                If Not String.IsNullOrWhiteSpace(identifierToUpdate) Then
-                    Dim update_com As String = $"UPDATE `acquisition_tbl` SET `Quantity` = `Quantity` - 1 WHERE `{identifierColumn}` = @identifier AND `Quantity` > 0"
-                    Using update_cmd As New MySqlCommand(update_com, con, trans)
-                        update_cmd.Parameters.AddWithValue("@identifier", identifierToUpdate)
-                        If update_cmd.ExecuteNonQuery() > 0 Then
-                            quantityUpdated = True
-                        End If
-                    End Using
-                End If
-
-                If Not quantityUpdated Then
-
-                End If
-
-
-            ElseIf oldAccessionStatus.ToUpper() = "LOST" AndAlso (newAccessionStatus.ToUpper() = "AVAILABLE" OrElse newAccessionStatus.ToUpper() = "DAMAGED") Then
-
-
-                If Not String.IsNullOrWhiteSpace(identifierToUpdate) Then
-                    Dim restore_com As String = $"UPDATE `acquisition_tbl` SET `Quantity` = `Quantity` + 1 WHERE `{identifierColumn}` = @identifier"
-                    Using restore_cmd As New MySqlCommand(restore_com, con, trans)
-                        restore_cmd.Parameters.AddWithValue("@identifier", identifierToUpdate)
-                        If restore_cmd.ExecuteNonQuery() > 0 Then
-                            quantityUpdated = True
-
-                        End If
-                    End Using
-                End If
-
-                If Not quantityUpdated Then
-                    MessageBox.Show("Warning: Failed to restore book quantity in Acquisition table. Please check book identifiers.", "Data Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                End If
+            If String.IsNullOrWhiteSpace(b.AccessionID) OrElse b.AccessionID = "N/A" Then
+                MessageBox.Show("Cannot proceed with edit. AccessionID for '" & b.Title & "' is missing from the borrowing history.", "Accession ID Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
             End If
+        Next
 
+        If Not ValidateChoices(changed, dueDateStr) Then Return
+        If Not ConfirmLost(changed) Then Return
 
-            Dim insert_com As String = "INSERT INTO `returning_tbl` (`Borrower`, `LRN`, `EmployeeNo`, `FullName`, `Department`, `Grade`, `Section`, `Strand`, `ReturnedBook`, `BookTotal`, `BorrowedDate`, `DueDate`, `ReturnDate`, `TransactionReceipt`, `Status`, `BorrowerStatus`) " &
-                                     "VALUES (@borrowerType, @lrn, @empNo, @fullName, @dept, @grade, @section, @strand, @returnedBook, 1, @borrowDate, @dueDate, @returnDate, @transNo, @bookStatus, @borrowerStatus)" ' <--- Tama: Kasama na ang BorrowerStatus
+        Dim oldNotes As New List(Of String)
+        Dim newNotes As New List(Of String)
+        Dim trans As MySqlTransaction = Nothing
 
-            Using insert_cmd As New MySqlCommand(insert_com, con, trans)
-                insert_cmd.Parameters.AddWithValue("@borrowerType", lblborrowertype.Text)
-                insert_cmd.Parameters.AddWithValue("@lrn", If(String.IsNullOrWhiteSpace(lbllrn.Text) OrElse lbllrn.Text = "N/A", Nothing, lbllrn.Text))
-                insert_cmd.Parameters.AddWithValue("@empNo", If(String.IsNullOrWhiteSpace(lblemployeeno.Text) OrElse lblemployeeno.Text = "N/A", Nothing, lblemployeeno.Text))
-                insert_cmd.Parameters.AddWithValue("@fullName", lblfullname.Text)
-
-                insert_cmd.Parameters.AddWithValue("@dept", If(String.IsNullOrWhiteSpace(lbldepartment.Text), Nothing, lbldepartment.Text))
-                insert_cmd.Parameters.AddWithValue("@grade", If(String.IsNullOrWhiteSpace(lblgrade.Text), Nothing, lblgrade.Text))
-                insert_cmd.Parameters.AddWithValue("@section", If(String.IsNullOrWhiteSpace(lblsection.Text), Nothing, lblsection.Text))
-                insert_cmd.Parameters.AddWithValue("@strand", If(String.IsNullOrWhiteSpace(lblstrand.Text), Nothing, lblstrand.Text))
-
-                insert_cmd.Parameters.AddWithValue("@returnedBook", bookToSplitTitle)
-                insert_cmd.Parameters.AddWithValue("@borrowDate", selectedRow.Cells("BorrowedDate").Value?.ToString())
-                insert_cmd.Parameters.AddWithValue("@dueDate", selectedRow.Cells("DueDate").Value?.ToString())
-                insert_cmd.Parameters.AddWithValue("@returnDate", DateTime.Now.ToShortDateString())
-                insert_cmd.Parameters.AddWithValue("@transNo", transacReceipt)
-                insert_cmd.Parameters.AddWithValue("@bookStatus", bookStatus)
-                insert_cmd.Parameters.AddWithValue("@borrowerStatus", borrowerStatus)
-                insert_cmd.ExecuteNonQuery()
-            End Using
-
-
-            Dim newBookTotal As Integer = originalBookTotal - 1
-            Dim newReturnedBookList As String = String.Empty
-
-            Dim originalReturnedBooksString As String = selectedRow.Cells("ReturnedBook").Value?.ToString()
-
-            If originalReturnedBooksString IsNot Nothing Then
-                Dim currentBooksInOriginalRow As New List(Of String)(originalReturnedBooksString.Split(New String() {" | "}, StringSplitOptions.RemoveEmptyEntries))
-                currentBooksInOriginalRow.Remove(bookToSplitTitle)
-                newReturnedBookList = String.Join(" | ", currentBooksInOriginalRow)
-            End If
-
-            If newBookTotal > 0 Then
-
-                Dim update_com As String = "UPDATE `returning_tbl` SET `ReturnedBook` = @newReturnedBook, `BookTotal` = @newBookTotal, `BorrowerStatus` = @borrowerStatusUpdate " &
-                                         "WHERE `ID` = @originalID"
-
-                Using update_cmd As New MySqlCommand(update_com, con, trans)
-                    update_cmd.Parameters.AddWithValue("@newReturnedBook", newReturnedBookList)
-                    update_cmd.Parameters.AddWithValue("@newBookTotal", newBookTotal)
-                    update_cmd.Parameters.AddWithValue("@originalID", originalID)
-                    update_cmd.Parameters.AddWithValue("@borrowerStatusUpdate", borrowerStatus)
-                    update_cmd.ExecuteNonQuery()
-                End Using
-            Else
-
-                Dim delete_original_com As String = "DELETE FROM `returning_tbl` WHERE `ID` = @originalID"
-                Using delete_original_cmd As New MySqlCommand(delete_original_com, con, trans)
-                    delete_original_cmd.Parameters.AddWithValue("@originalID", originalID)
-                    delete_original_cmd.ExecuteNonQuery()
-                End Using
-            End If
-
-
-            ' ✨ FIX: pstudent_tbl na (hindi na penalty_tbl); ang column pala ay TransactionNumber, hindi TransactionReceipt
-            Dim delete_penalty_com As String = "DELETE FROM `pstudent_tbl` WHERE `TransactionNumber` = @transNo"
-            Using delete_penalty_cmd As New MySqlCommand(delete_penalty_com, con, trans)
-                delete_penalty_cmd.Parameters.AddWithValue("@transNo", transacReceipt)
-                delete_penalty_cmd.ExecuteNonQuery()
-            End Using
-
-
-            Dim returningData As New DataTable()
-
-            Dim select_returning_com As String = "SELECT * FROM `returning_tbl` WHERE `TransactionReceipt` = @transNo AND (`Status` <> 'Normal')"
-
-            Using select_returning_cmd As New MySqlCommand(select_returning_com, con, trans)
-                select_returning_cmd.Parameters.AddWithValue("@transNo", transacReceipt)
-
-                Using adapter As New MySqlDataAdapter(select_returning_cmd)
-                    adapter.Fill(returningData)
-                End Using
-            End Using
-
-            For Each row As DataRow In returningData.Rows
-                Dim currentReturnedBookStatus As String = row("Status").ToString()
-
-                If currentReturnedBookStatus.StartsWith("Overdue") OrElse currentReturnedBookStatus.Contains("Damaged") OrElse currentReturnedBookStatus.StartsWith("Lost") Then
-
-                    InsertPenaltyRecord(row, con, trans)
-                End If
-            Next
-
-
-
-            trans.Commit()
-
-
+        Using con As New MySqlConnection(GlobalVarsModule.connectionString)
             Try
-                System.Threading.Tasks.Task.Run(Sub()
-                                                    'SmsNotifier.ProcessPenaltyNotifications()
-                                                End Sub)
-            Catch
+                con.Open()
+                trans = con.BeginTransaction()
+
+
+                Dim groups As Dictionary(Of String, List(Of BookItem)) = GroupByChoice(changed)
+                For Each kv As KeyValuePair(Of String, List(Of BookItem)) In groups
+                    InsertReturningRow(con, trans, TitlesOf(kv.Value), kv.Value.Count, borrowedDateStr, dueDateStr, transacReceipt, ResolveStatus(kv.Key))
+                Next
+
+
+                For Each b As BookItem In changed
+                    Dim info As StatusInfo = ResolveStatus(b.Choice)
+                    Dim oldAcc As String = ApplyBookStatus(con, trans, b.AccessionID, b.Title, info.AccessionStatus, False)
+                    oldNotes.Add($"Book: {b.Title}, Old Status: {b.OriginalChoice}, Old Accession: {oldAcc}")
+                    newNotes.Add($"Book: {b.Title}, New Status: {info.BookStatus}, New Accession: {info.AccessionStatus}")
+                Next
+
+
+                Dim remaining As New List(Of String)(origBooks)
+                For Each b As BookItem In changed
+                    remaining.Remove(b.Title)
+                Next
+
+                If remaining.Count > 0 Then
+                    Using updCmd As New MySqlCommand("UPDATE `returning_tbl` SET `ReturnedBook` = @newReturnedBook, `BookTotal` = @newBookTotal WHERE `ID` = @originalID", con, trans)
+                        updCmd.Parameters.AddWithValue("@newReturnedBook", String.Join(" | ", remaining.ToArray()))
+                        updCmd.Parameters.AddWithValue("@newBookTotal", remaining.Count)
+                        updCmd.Parameters.AddWithValue("@originalID", currentHistoryID)
+                        updCmd.ExecuteNonQuery()
+                    End Using
+                Else
+                    Using delCmd As New MySqlCommand("DELETE FROM `returning_tbl` WHERE `ID` = @originalID", con, trans)
+                        delCmd.Parameters.AddWithValue("@originalID", currentHistoryID)
+                        delCmd.ExecuteNonQuery()
+                    End Using
+                End If
+
+
+                Using delPenalty As New MySqlCommand("DELETE FROM `pstudent_tbl` WHERE `TransactionNumber` = @transNo", con, trans)
+                    delPenalty.Parameters.AddWithValue("@transNo", transacReceipt)
+                    delPenalty.ExecuteNonQuery()
+                End Using
+
+                Dim returningData As New DataTable()
+                Using selCmd As New MySqlCommand("SELECT * FROM `returning_tbl` WHERE `TransactionReceipt` = @transNo AND (`Status` <> 'Normal')", con, trans)
+                    selCmd.Parameters.AddWithValue("@transNo", transacReceipt)
+                    Using adapter As New MySqlDataAdapter(selCmd)
+                        adapter.Fill(returningData)
+                    End Using
+                End Using
+
+                For Each dr As DataRow In returningData.Rows
+                    Dim st As String = dr("Status").ToString()
+                    If st.StartsWith("Overdue") OrElse st.Contains("Damaged") OrElse st.StartsWith("Lost") Then
+                        InsertPenaltyRecord(dr, con, trans)
+                    End If
+                Next
+
+                trans.Commit()
+
+            Catch ex As Exception
+                Try
+                    If trans IsNot Nothing Then trans.Rollback()
+                Catch
+                End Try
+                MessageBox.Show("Error editing status: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
             End Try
+        End Using
 
-            For Each form In Application.OpenForms
-
-                If TypeOf form Is Acquisition2 Then
-                    DirectCast(form, Acquisition2).refreshData()
-                End If
-            Next
-
-
+        Try
             GlobalVarsModule.LogAudit(
-actionType:="UPDATE",
-formName:="RETURN FORM",
-description:=$"Edited status of book '{bookToSplitTitle}' in transaction {transacReceipt}.",
-recordID:=transacReceipt,
-oldValue:=$"Book: {bookToSplitTitle}, Old Status: {currentStatus}, Old Accession: {oldAccessionStatus}",
-newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
-)
-            For Each form In Application.OpenForms
-                If TypeOf form Is AuditTrail Then
-                    DirectCast(form, AuditTrail).refreshaudit()
-                End If
-            Next
-
-
-            For Each form In Application.OpenForms
-
-                If TypeOf form Is Accession Then
-                    DirectCast(form, Accession).RefreshAccessionData()
-                End If
-
-
-                If TypeOf form Is MainForm Then
-                    DirectCast(form, MainForm).lbltotalbookscount()
-                End If
-            Next
-
-            MessageBox.Show($"Book status for '{bookToSplitTitle}' updated to '{bookStatus}' successfully!{(If(bookStatus = "Lost", Environment.NewLine & "", If(quantityUpdated, Environment.NewLine & "", "")))}", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
-
-            clear_click(sender, e)
-            RefreshReturningData()
-
-
-            For Each form In Application.OpenForms
-                If TypeOf form Is Penalty Then
-                    DirectCast(form, Penalty).refreshpenalty()
-                End If
-            Next
-
-        Catch ex As Exception
-            trans?.Rollback()
-            MessageBox.Show("Error editing status: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        Finally
-            If con.State = ConnectionState.Open Then
-                con.Close()
-            End If
+                actionType:="UPDATE",
+                formName:="RETURN FORM",
+                description:=$"Edited status of {changed.Count} book(s) in transaction {transacReceipt}.",
+                recordID:=transacReceipt,
+                oldValue:=String.Join(" | ", oldNotes.ToArray()),
+                newValue:=String.Join(" | ", newNotes.ToArray())
+            )
+        Catch
         End Try
+
+        RefreshOpenForms()
+
+        Dim msg As String = "Status updated for " & changed.Count.ToString() & " book(s) successfully."
+
+        ResetForm()
+        RefreshReturningData()
+        ShowMessage(msg, MsgKind.Success)
     End Sub
 
-    Private Sub DataGridView1_RowPrePaint(sender As Object, e As DataGridViewRowPrePaintEventArgs) Handles DataGridView1.RowPrePaint
-        If e.RowIndex >= 0 AndAlso e.RowIndex < DataGridView1.Rows.Count Then
-            Dim row As DataGridViewRow = DataGridView1.Rows(e.RowIndex)
 
-            Dim borrowerStatus As String = row.Cells("BorrowerStatus").Value?.ToString().Trim().ToUpper()
-            Dim bookStatus As String = If(DataGridView1.Columns.Contains("Status"), row.Cells("Status").Value?.ToString().Trim().ToUpper(), String.Empty)
-
-
-            If borrowerStatus = "PENALIZED" Then
-                row.DefaultCellStyle.BackColor = Color.LightGreen
-
-            ElseIf Not String.IsNullOrWhiteSpace(bookStatus) AndAlso (bookStatus.StartsWith("OVERDUE") OrElse bookStatus.Contains("DAMAGED") OrElse bookStatus.StartsWith("LOST")) Then
-
-                row.DefaultCellStyle.BackColor = Color.LightCoral
-
-            Else
-
-                row.DefaultCellStyle.BackColor = Color.SteelBlue
-            End If
-        End If
-    End Sub
-
-    ' ✨ FIX: pstudent_tbl na (hindi na penalty_tbl), at STUDENT borrowers lang ang pumapasok dito.
-    '    Ang tunay na column ng pstudent_tbl ay Borrower, TransactionNumber, Lrn, Name, DueDate, BookStatus, BorrowerStatus lang.
     Private Sub InsertPenaltyRecord(ByVal row As DataRow, ByVal con As MySqlConnection, ByVal trans As MySqlTransaction)
 
         Dim borrowerTypeVal As String = If(row("Borrower") Is DBNull.Value, "", row("Borrower").ToString())
@@ -919,7 +1304,7 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
         End If
 
         Dim insert_penalty_com As String = "INSERT INTO `pstudent_tbl` (`Borrower`, `TransactionNumber`, `Lrn`, `Name`, `DueDate`, `BookStatus`, `BorrowerStatus`) " &
-                                        "VALUES (@borrowerType, @transNo, @lrn, @fullName, @dueDate, @bookStatus, @borrowerStatus)"
+                                           "VALUES (@borrowerType, @transNo, @lrn, @fullName, @dueDate, @bookStatus, @borrowerStatus)"
 
         Using insert_penalty_cmd As New MySqlCommand(insert_penalty_com, con, trans)
             insert_penalty_cmd.Parameters.AddWithValue("@borrowerType", row("Borrower"))
@@ -934,516 +1319,178 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
         End Using
     End Sub
 
+#End Region
 
+#Region "CLEAR, history grid, search"
 
     Private Sub clear_click(sender As Object, e As EventArgs) Handles btnclear.Click
-        txttransactionreceipt.Clear()
-        clear_details_only()
+        ResetForm()
     End Sub
 
-    Private Sub LoadBorrowerDetails(ByVal identifierValue As String, ByVal identifierColumn As String)
+    Private Sub DataGridView1_RowPrePaint(sender As Object, e As DataGridViewRowPrePaintEventArgs) Handles DataGridView1.RowPrePaint
+        If e.RowIndex < 0 OrElse e.RowIndex >= DataGridView1.Rows.Count Then Return
 
+        Dim row As DataGridViewRow = DataGridView1.Rows(e.RowIndex)
 
-        lblgrade.Text = ""
-        lbldepartment.Text = ""
-        lblsection.Text = ""
-        lblstrand.Text = ""
-        lbllrn.Text = ""
-        lblemployeeno.Text = ""
+        Dim borrowerStatus As String = ""
+        If DataGridView1.Columns.Contains("BorrowerStatus") Then
+            borrowerStatus = Convert.ToString(row.Cells("BorrowerStatus").Value).Trim().ToUpper()
+        End If
 
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim com As String = String.Empty
-        Dim borrowerType As String = ""
+        Dim bookStatus As String = ""
+        If DataGridView1.Columns.Contains("Status") Then
+            bookStatus = Convert.ToString(row.Cells("Status").Value).Trim().ToUpper()
+        End If
 
-        If identifierColumn = "LRN" Then
-            com = "SELECT Borrower, LRN, Grade, Section, Strand, Department FROM `borrower_tbl` " &
-              "WHERE `LRN` = @IdentifierValue LIMIT 1"
-            borrowerType = "Student"
-        ElseIf identifierColumn = "EmployeeNo" Then
-            com = "SELECT Borrower, EmployeeNo, Department FROM `borrower_tbl` " &
-              "WHERE `EmployeeNo` = @IdentifierValue LIMIT 1"
-            borrowerType = "Teacher"
+        If borrowerStatus = "PENALIZED" Then
+            row.DefaultCellStyle.BackColor = Color.LightGreen
+
+        ElseIf Not String.IsNullOrWhiteSpace(bookStatus) AndAlso (bookStatus.StartsWith("OVERDUE") OrElse bookStatus.Contains("DAMAGED") OrElse bookStatus.StartsWith("LOST")) Then
+            row.DefaultCellStyle.BackColor = Color.LightCoral
+
         Else
-            Return
+            row.DefaultCellStyle.BackColor = Color.SteelBlue
         End If
-
-        Try
-            con.Open()
-            Using cmd As New MySqlCommand(com, con)
-                cmd.Parameters.AddWithValue("@IdentifierValue", identifierValue)
-
-                Using reader As MySqlDataReader = cmd.ExecuteReader()
-                    If reader.Read() Then
-
-                        If identifierColumn = "LRN" Then
-                            lbllrn.Text = reader("LRN").ToString()
-                            lblgrade.Text = reader("Grade").ToString()
-                            lblsection.Text = reader("Section").ToString()
-                            lblstrand.Text = reader("Strand").ToString()
-                            lbldepartment.Text = reader("Department").ToString()
-                            lblemployeeno.Text = ""
-                        Else
-                            lblemployeeno.Text = reader("EmployeeNo").ToString()
-                            lbldepartment.Text = reader("Department").ToString()
-                            lbllrn.Text = ""
-                            lblgrade.Text = ""
-                            lblsection.Text = ""
-                            lblstrand.Text = ""
-                        End If
-                    Else
-                        lbllrn.Text = "N/A"
-                        lblemployeeno.Text = "N/A"
-
-                        lblgrade.Text = ""
-                        lbldepartment.Text = ""
-                        lblsection.Text = ""
-                        lblstrand.Text = ""
-                    End If
-                End Using
-            End Using
-
-        Catch ex As Exception
-            MessageBox.Show("Error loading borrower details from borrower_tbl: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        Finally
-            If con.State = ConnectionState.Open Then con.Close()
-        End Try
-    End Sub
-
-    Private scannedBarcodes As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-
-    Private Sub txttransactionreceipt_TextChanged(sender As Object, e As EventArgs) Handles txttransactionreceipt.TextChanged
-        If IsLoadingTransaction Then Return
-        Const MIN_LENGTH As Integer = 12
-
-        Dim TransactionNo As String = txttransactionreceipt.Text.Trim()
-
-        If String.IsNullOrWhiteSpace(TransactionNo) OrElse TransactionNo.Length < MIN_LENGTH Then
-
-            cbbooks.Items.Clear()
-            clear_details_only()
-            pausedByScan = False
-            Try
-                GlobalVarsModule.ResumeAutoRefresh(DataGridView1)
-            Catch
-            End Try
-            Return
-        End If
-
-
-        If TransactionNo.Length > MIN_LENGTH Then
-
-            TransactionNo = TransactionNo.Substring(TransactionNo.Length - MIN_LENGTH)
-
-        End If
-
-        Try
-            GlobalVarsModule.PauseAutoRefresh(DataGridView1)
-            pausedByScan = True
-        Catch
-        End Try
-
-
-        If loadedFromHistory Then
-
-            loadedFromHistory = False
-
-            DataGridView1.ClearSelection()
-
-            rboverdue.Checked = False
-            rbdamage.Checked = False
-            rblost.Checked = False
-            cbdamage.SelectedIndex = -1
-
-        End If
-
-        cbbooks.Items.Clear()
-        cbbooks.Enabled = True
-        chkSelectAll.Enabled = True
-
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-
-        Try
-            IsLoadingTransaction = True
-            con.Open()
-
-            Dim com_check_return As String = "SELECT COUNT(*) FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo"
-            Using comsi_check As New MySqlCommand(com_check_return, con)
-                comsi_check.Parameters.AddWithValue("@transNo", TransactionNo)
-                Dim active_borrows As Integer = CInt(comsi_check.ExecuteScalar())
-
-
-                If active_borrows = 0 Then
-
-                    Dim com_check_history As String = "SELECT COUNT(*) FROM `returning_tbl` WHERE `TransactionReceipt` = @transNo"
-                    Using comsi_history As New MySqlCommand(com_check_history, con)
-                        comsi_history.Parameters.AddWithValue("@transNo", TransactionNo)
-                        Dim history_count As Integer = CInt(comsi_history.ExecuteScalar())
-
-                        If history_count > 0 Then
-
-                            MessageBox.Show("This transaction is complete. All borrowed books have been returned.", "Transaction Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                            txttransactionreceipt.Clear()
-                            Return
-                        Else
-
-                            MessageBox.Show("Transaction record not found.", "Transaction Info", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                            txttransactionreceipt.Clear()
-                            Return
-                        End If
-                    End Using
-                End If
-            End Using
-
-
-
-            scannedBarcodes.Clear()
-
-
-            Dim borrowerIDValue As String = ""
-            Dim borrowerIDColumn As String = ""
-            Dim borrowerType As String = ""
-            Dim borrowerName As String = ""
-            Dim borrowedDateStr As String = ""
-            Dim dueDateStr As String = ""
-            Dim totalBooksCount As String = ""
-
-            Dim com_id As String = "SELECT `LRN`, `EmployeeNo`, `Name`, `Borrower` FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo LIMIT 1"
-            Using comsi_id As New MySqlCommand(com_id, con)
-                comsi_id.Parameters.AddWithValue("@transNo", TransactionNo)
-                Using reader_id As MySqlDataReader = comsi_id.ExecuteReader()
-                    If reader_id.Read() Then
-                        borrowerName = reader_id("Name").ToString()
-                        borrowerType = reader_id("Borrower").ToString()
-                        If borrowerType.ToLower() = "student" Then
-                            borrowerIDValue = reader_id("LRN").ToString()
-                            borrowerIDColumn = "LRN"
-                        Else
-                            borrowerIDValue = reader_id("EmployeeNo").ToString()
-                            borrowerIDColumn = "EmployeeNo"
-                        End If
-                        reader_id.Close()
-                    Else
-                        reader_id.Close()
-                    End If
-                End Using
-            End Using
-
-            Dim com_header As String = "SELECT `Borrower`, `Name`, `BorrowedDate`, `DueDate`, `BorrowedBookCount` FROM `printreceipt_tbl` WHERE `TransactionReceipt` = @transNo LIMIT 1"
-            Using comsi_header As New MySqlCommand(com_header, con)
-                comsi_header.Parameters.AddWithValue("@transNo", TransactionNo)
-                Using reader_header As MySqlDataReader = comsi_header.ExecuteReader()
-                    If reader_header.Read() Then
-                        borrowerName = reader_header("Name").ToString()
-                        borrowerType = reader_header("Borrower").ToString()
-                        borrowedDateStr = Convert.ToDateTime(reader_header("BorrowedDate")).ToShortDateString()
-                        dueDateStr = Convert.ToDateTime(reader_header("DueDate")).ToShortDateString()
-                        totalBooksCount = reader_header("BorrowedBookCount").ToString()
-                        reader_header.Close()
-                    Else
-                        reader_header.Close()
-
-                    End If
-                End Using
-            End Using
-
-
-            If String.IsNullOrWhiteSpace(borrowedDateStr) OrElse String.IsNullOrWhiteSpace(dueDateStr) Then
-                Dim com_dates As String = "SELECT BorrowedDate, DueDate FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo LIMIT 1"
-                Using cmdDates As New MySqlCommand(com_dates, con)
-                    cmdDates.Parameters.AddWithValue("@transNo", TransactionNo)
-                    Using rdrDates As MySqlDataReader = cmdDates.ExecuteReader()
-                        If rdrDates.Read() Then
-                            If Not IsDBNull(rdrDates("BorrowedDate")) Then
-                                Try
-                                    borrowedDateStr = Convert.ToDateTime(rdrDates("BorrowedDate")).ToShortDateString()
-                                Catch
-                                End Try
-                            End If
-                            If Not IsDBNull(rdrDates("DueDate")) Then
-                                Try
-                                    dueDateStr = Convert.ToDateTime(rdrDates("DueDate")).ToShortDateString()
-                                Catch
-                                End Try
-                            End If
-                        End If
-                    End Using
-                End Using
-            End If
-
-            lblfullname.Text = borrowerName
-            lblborrowertype.Text = borrowerType
-            lblborroweddate.Text = borrowedDateStr
-            lblduedate.Text = dueDateStr
-            lblbooktotal.Text = totalBooksCount & " (Total)"
-
-
-            AutoSetOverdueStatus()
-
-            If String.IsNullOrWhiteSpace(borrowerIDValue) Then
-                Dim com_history_id As String = "SELECT `LRN`, `EmployeeNo`, `Borrower` FROM `borrowinghistory_tbl` WHERE `TransactionReceipt` = @transNo LIMIT 1"
-                Using comsi_history_id As New MySqlCommand(com_history_id, con)
-                    comsi_history_id.Parameters.AddWithValue("@transNo", TransactionNo)
-                    Using reader_history_id As MySqlDataReader = comsi_history_id.ExecuteReader()
-                        If reader_history_id.Read() Then
-                            borrowerType = reader_history_id("Borrower").ToString()
-                            If borrowerType.ToLower() = "student" Then
-                                borrowerIDValue = reader_history_id("LRN").ToString()
-                                borrowerIDColumn = "LRN"
-                            Else
-                                borrowerIDValue = reader_history_id("EmployeeNo").ToString()
-                                borrowerIDColumn = "EmployeeNo"
-                            End If
-                        End If
-                    End Using
-                End Using
-            End If
-
-            If Not String.IsNullOrWhiteSpace(borrowerIDValue) Then
-                LoadBorrowerDetails(borrowerIDValue, borrowerIDColumn)
-            End If
-
-            Dim com_items As String = "SELECT `BookTitle` FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo"
-            Using comsi_items As New MySqlCommand(com_items, con)
-                comsi_items.Parameters.AddWithValue("@transNo", TransactionNo)
-                Using reader_items As MySqlDataReader = comsi_items.ExecuteReader()
-                    While reader_items.Read()
-                        cbbooks.Items.Add(reader_items("BookTitle").ToString())
-                    End While
-                    If cbbooks.Items.Count = 0 Then
-                        reader_items.Close()
-                        If Not IsLoadingTransaction Then
-
-                        End If
-                        txttransactionreceipt.Clear()
-                        Return
-                    Else
-                        cbbooks.SelectedIndex = 0
-
-
-                        btnreturn.Enabled = True
-                        cbbooks.Enabled = True
-                        chkSelectAll.Enabled = True
-                    End If
-                End Using
-            End Using
-
-        Catch ex As Exception
-            MessageBox.Show("Database Error: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        Finally
-            If con.State = ConnectionState.Open Then
-                con.Close()
-            End If
-            IsLoadingTransaction = False
-        End Try
-    End Sub
-
-    Private Sub cbbooks_SelectedIndexChanged(sender As Object, e As EventArgs) Handles cbbooks.SelectedIndexChanged
-
-        If cbbooks.SelectedItem Is Nothing Then
-            lblisbnbarcode.Text = ""
-            lblaccessionid.Text = ""
-            Return
-        End If
-
-
-        chkSelectAll.Checked = False
-
-        Dim selectedBookTitle As String = cbbooks.SelectedItem.ToString()
-        Dim TransactionNo As String = txttransactionreceipt.Text
-
-        If String.IsNullOrWhiteSpace(TransactionNo) Then
-            lblisbnbarcode.Text = "N/A"
-            lblaccessionid.Text = "N/A"
-            Return
-        End If
-
-        Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-
-        Try
-            con.Open()
-
-            Dim accessionID As String = "N/A"
-            Dim isbnBarcode As String = "N/A"
-
-
-            Dim com_active As String = "SELECT `ISBN`, `Barcode`, `AccessionID` FROM `borrowing_tbl` " &
-                                       "WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle LIMIT 1"
-
-            Using comsi_active As New MySqlCommand(com_active, con)
-                comsi_active.Parameters.AddWithValue("@transNo", TransactionNo)
-                comsi_active.Parameters.AddWithValue("@bookTitle", selectedBookTitle)
-
-                Using reader_active As MySqlDataReader = comsi_active.ExecuteReader()
-                    If reader_active.Read() Then
-                        Dim isbn As String = reader_active("ISBN").ToString()
-                        Dim barcode As String = reader_active("Barcode").ToString()
-                        accessionID = reader_active("AccessionID").ToString()
-                        isbnBarcode = If(String.IsNullOrWhiteSpace(barcode), isbn, barcode)
-                    End If
-                End Using
-            End Using
-
-
-            If accessionID = "N/A" Then
-                Dim com_history As String = "SELECT `ISBN`, `Barcode`, `AccessionID` FROM `borrowinghistory_tbl` " &
-                                            "WHERE `TransactionReceipt` = @transNo AND `BookTitle` = @bookTitle LIMIT 1"
-
-                Using comsi_history As New MySqlCommand(com_history, con)
-                    comsi_history.Parameters.AddWithValue("@transNo", TransactionNo)
-                    comsi_history.Parameters.AddWithValue("@bookTitle", selectedBookTitle)
-
-                    Using reader_history As MySqlDataReader = comsi_history.ExecuteReader()
-                        If reader_history.Read() Then
-                            Dim isbn As String = reader_history("ISBN").ToString()
-                            Dim barcode As String = reader_history("Barcode").ToString()
-                            accessionID = reader_history("AccessionID").ToString()
-                            isbnBarcode = If(String.IsNullOrWhiteSpace(barcode), isbn, barcode)
-                        End If
-                    End Using
-                End Using
-            End If
-
-            lblisbnbarcode.Text = isbnBarcode
-            lblaccessionid.Text = accessionID
-
-        Catch ex As Exception
-
-            lblisbnbarcode.Text = "N/A (Book details error)"
-            lblaccessionid.Text = "N/A"
-            MessageBox.Show("Error getting book details: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        Finally
-            If con.State = ConnectionState.Open Then
-                con.Close()
-            End If
-        End Try
     End Sub
 
     Private Sub DataGridView1_CellClick(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellClick
 
-        If e.RowIndex < 0 OrElse DataGridView1.Rows.Count = 0 Then
+        If e.RowIndex < 0 OrElse e.RowIndex >= DataGridView1.Rows.Count Then
             clear_details_only()
-
-            btnreturn.Enabled = True
-            btnedit.Enabled = False
-            Exit Sub
+            Return
         End If
-
-        IsLoadingTransaction = True
-
-        clear_details_only()
-
-        DataGridView1.ClearSelection()
-        DataGridView1.Rows(e.RowIndex).Selected = True
 
         Dim selectedRow As DataGridViewRow = DataGridView1.Rows(e.RowIndex)
+        Dim histTrans As String = ""
 
-        lblborrowertype.Text = selectedRow.Cells("Borrower").Value?.ToString()
-        lblfullname.Text = selectedRow.Cells("FullName").Value?.ToString()
-        lblbooktotal.Text = selectedRow.Cells("BookTotal").Value?.ToString()
-        lblborroweddate.Text = selectedRow.Cells("BorrowedDate").Value?.ToString()
-        lblduedate.Text = selectedRow.Cells("DueDate").Value?.ToString()
-
-
-        lbldepartment.Text = selectedRow.Cells("Department").Value?.ToString()
-        lblgrade.Text = selectedRow.Cells("Grade").Value?.ToString()
-        lblsection.Text = selectedRow.Cells("Section").Value?.ToString()
-        lblstrand.Text = selectedRow.Cells("Strand").Value?.ToString()
-
-
-        lbllrn.Text = selectedRow.Cells("LRN").Value?.ToString()
-        lblemployeeno.Text = selectedRow.Cells("EmployeeNo").Value?.ToString()
-        txttransactionreceipt.Text = selectedRow.Cells("TransactionReceipt").Value?.ToString()
-
-        IsLoadingTransaction = False
-
-
-        Dim returnedBooksString As String = selectedRow.Cells("ReturnedBook").Value?.ToString()
-
-        cbbooks.Items.Clear()
-
-        If Not String.IsNullOrWhiteSpace(returnedBooksString) Then
-
-            Dim booksArray As String() = returnedBooksString.Split(New String() {" | "}, StringSplitOptions.RemoveEmptyEntries)
-            cbbooks.Items.AddRange(booksArray)
-
-            If booksArray.Length > 0 Then
-                cbbooks.SelectedIndex = 0
-                chkSelectAll.Enabled = False
-                cbbooks.Enabled = True
-            Else
-                cbbooks.Enabled = False
-                chkSelectAll.Enabled = False
-            End If
-        Else
-            cbbooks.Enabled = False
-            chkSelectAll.Enabled = False
-        End If
-
-
+        IsLoadingTransaction = True
         Try
-            Dim statusVal As String = selectedRow.Cells("Status").Value?.ToString()
-            rboverdue.Checked = False
-            rbdamage.Checked = False
-            rblost.Checked = False
-            cbdamage.SelectedIndex = -1
+            clear_details_only()
 
-            If Not String.IsNullOrWhiteSpace(statusVal) Then
-                statusVal = statusVal.Trim()
-                If statusVal.StartsWith("Overdue", StringComparison.OrdinalIgnoreCase) Then
-                    rboverdue.Checked = True
-                ElseIf statusVal.StartsWith("Damaged", StringComparison.OrdinalIgnoreCase) OrElse statusVal.IndexOf("Damaged", StringComparison.OrdinalIgnoreCase) >= 0 Then
-                    rbdamage.Checked = True
+            DataGridView1.ClearSelection()
+            DataGridView1.Rows(e.RowIndex).Selected = True
 
-                    Dim openIdx As Integer = statusVal.IndexOf("(")
-                    Dim closeIdx As Integer = statusVal.IndexOf(")")
-                    If openIdx >= 0 AndAlso closeIdx > openIdx Then
-                        Dim level As String = statusVal.Substring(openIdx + 1, closeIdx - openIdx - 1).Trim()
-                        For i As Integer = 0 To cbdamage.Items.Count - 1
-                            If String.Equals(cbdamage.Items(i).ToString(), level, StringComparison.OrdinalIgnoreCase) Then
-                                cbdamage.SelectedIndex = i
-                                Exit For
-                            End If
-                        Next
-                    End If
-                ElseIf statusVal.StartsWith("Lost", StringComparison.OrdinalIgnoreCase) Then
-                    rblost.Checked = True
-                End If
-            End If
-        Catch
-            rboverdue.Checked = False
-            rbdamage.Checked = False
-            rblost.Checked = False
-            cbdamage.SelectedIndex = -1
+            lblborrowertype.Text = selectedRow.Cells("Borrower").Value?.ToString()
+            lblfullname.Text = selectedRow.Cells("FullName").Value?.ToString()
+            lblbooktotal.Text = selectedRow.Cells("BookTotal").Value?.ToString()
+            lblborroweddate.Text = selectedRow.Cells("BorrowedDate").Value?.ToString()
+            lblduedate.Text = selectedRow.Cells("DueDate").Value?.ToString()
+
+            lbldepartment.Text = selectedRow.Cells("Department").Value?.ToString()
+            lblgrade.Text = selectedRow.Cells("Grade").Value?.ToString()
+            lblsection.Text = selectedRow.Cells("Section").Value?.ToString()
+            lblstrand.Text = selectedRow.Cells("Strand").Value?.ToString()
+
+            lbllrn.Text = selectedRow.Cells("LRN").Value?.ToString()
+            lblemployeeno.Text = selectedRow.Cells("EmployeeNo").Value?.ToString()
+
+            histTrans = Convert.ToString(selectedRow.Cells("TransactionReceipt").Value)
+            txttransactionreceipt.Text = histTrans
+        Finally
+            IsLoadingTransaction = False
         End Try
 
-        ' Galing sa history grid ang laman ng form. Naka-ENABLE ang [RETURN]
-        ' (para makapag-return pa rin); tingnan ang guard sa btnreturn_Click.
+        Dim histID As Integer = 0
+        Integer.TryParse(Convert.ToString(selectedRow.Cells("ID").Value), histID)
+
+        Dim lookupTrans As String = histTrans.Trim()
+        If lookupTrans.Length > 12 Then lookupTrans = lookupTrans.Substring(lookupTrans.Length - 12)
+
+
+        Dim hist As List(Of BookItem) = LoadHistoryBooks(lookupTrans)
+
+        Dim returnedBooksString As String = Convert.ToString(selectedRow.Cells("ReturnedBook").Value)
+        Dim choice As String = NormalizeChoice(Convert.ToString(selectedRow.Cells("Status").Value))
+
+        suppressGridEvents = True
+        Try
+            If Not String.IsNullOrWhiteSpace(returnedBooksString) Then
+                Dim booksArray As String() = returnedBooksString.Split(New String() {" | "}, StringSplitOptions.RemoveEmptyEntries)
+                For Each title As String In booksArray
+                    Dim code As String = ""
+                    Dim acc As String = "N/A"
+                    For i As Integer = 0 To hist.Count - 1
+                        If String.Equals(hist(i).Title, title, StringComparison.OrdinalIgnoreCase) Then
+                            code = hist(i).Code
+                            acc = hist(i).AccessionID
+                            hist.RemoveAt(i)
+                            Exit For
+                        End If
+                    Next
+                    AddBookRow(title, code, acc, choice, False)
+                Next
+            End If
+        Finally
+            suppressGridEvents = False
+        End Try
+
+        currentHistoryID = histID
         loadedFromHistory = True
+        remainingActiveCount = Math.Max(0, CountActiveBooks(lookupTrans))
 
-        btnreturn.Enabled = True
-        btnedit.Enabled = True
-        btnclear.Enabled = True
+        SyncSelectAll()
+        UpdateActionButtons()
 
-
+        If remainingActiveCount > 0 Then
+            ShowMessage("History record. Change the Status, then [UPDATE]  -  or [LOAD REMAINING] for " & remainingActiveCount.ToString() & " unreturned book(s).", MsgKind.Info)
+        Else
+            ShowMessage("History record. Change the Status of the book(s), then click [UPDATE].", MsgKind.Info)
+        End If
     End Sub
+
+    Private Function LoadHistoryBooks(transNo As String) As List(Of BookItem)
+        Dim result As New List(Of BookItem)
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                Using cmd As New MySqlCommand("SELECT `BookTitle`, `ISBN`, `Barcode`, `AccessionID` FROM `borrowinghistory_tbl` WHERE `TransactionReceipt` = @transNo", con)
+                    cmd.Parameters.AddWithValue("@transNo", transNo)
+                    Using rdr As MySqlDataReader = cmd.ExecuteReader()
+                        While rdr.Read()
+                            Dim b As New BookItem()
+                            b.Title = Convert.ToString(rdr("BookTitle"))
+                            Dim isbn As String = Convert.ToString(rdr("ISBN"))
+                            Dim barcode As String = Convert.ToString(rdr("Barcode"))
+                            b.Code = If(String.IsNullOrWhiteSpace(barcode), isbn, barcode)
+                            Dim acc As String = Convert.ToString(rdr("AccessionID"))
+                            b.AccessionID = If(String.IsNullOrWhiteSpace(acc), "N/A", acc)
+                            result.Add(b)
+                        End While
+                    End Using
+                End Using
+            End Using
+        Catch
+
+        End Try
+        Return result
+    End Function
 
     Private Sub txtsearch_TextChanged(sender As Object, e As EventArgs) Handles txtsearch.TextChanged
 
         HandleAutoRefreshPause(DataGridView1, txtsearch)
 
-        Dim dt As DataTable = DirectCast(DataGridView1.DataSource, DataTable)
-        If dt IsNot Nothing Then
-            If txtsearch.Text.Trim() <> "" Then
+        Dim dt As DataTable = TryCast(DataGridView1.DataSource, DataTable)
+        If dt Is Nothing Then Return
 
-                Dim filter As String = String.Format("Borrower LIKE '%{0}%' OR ReturnedBook LIKE '%{0}%'", txtsearch.Text.Trim())
-
-
-                dt.DefaultView.RowFilter = filter
-            Else
-                dt.DefaultView.RowFilter = ""
-            End If
+        Dim term As String = txtsearch.Text.Trim()
+        If term = "" Then
+            dt.DefaultView.RowFilter = ""
+            Return
         End If
 
+        Dim safe As String = EscapeLike(term)
+        Dim parts As New List(Of String)
+        For Each colName As String In {"FullName", "Borrower", "LRN", "EmployeeNo", "ReturnedBook", "TransactionReceipt", "Status"}
+            If dt.Columns.Contains(colName) Then
+                parts.Add("Convert([" & colName & "], 'System.String') LIKE '%" & safe & "%'")
+            End If
+        Next
+
+        Try
+            dt.DefaultView.RowFilter = String.Join(" OR ", parts.ToArray())
+        Catch
+            dt.DefaultView.RowFilter = ""
+        End Try
     End Sub
 
     Private Function GetPenaltyStatus(ByVal transactionNo As String) As String
@@ -1452,7 +1499,6 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
             Try
                 con.Open()
 
-                ' ✨ FIX: pstudent_tbl na (hindi na penalty_tbl); ang column pala ay TransactionNumber, hindi TransactionReceipt
                 Dim penaltyQuery As String = "SELECT BorrowerStatus FROM pstudent_tbl WHERE TransactionNumber = @transNo LIMIT 1"
                 Using cmdPenalty As New MySqlCommand(penaltyQuery, con)
                     cmdPenalty.Parameters.AddWithValue("@transNo", transactionNo)
@@ -1485,7 +1531,6 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
                     End If
                 End Using
 
-
                 Dim updateNotPenalized As String = "UPDATE returning_tbl SET BorrowerStatus = 'NOT PENALIZED' WHERE TransactionReceipt = @transNo"
                 Using upd As New MySqlCommand(updateNotPenalized, con)
                     upd.Parameters.AddWithValue("@transNo", transactionNo)
@@ -1506,7 +1551,10 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
     End Sub
 
     Private Sub datagridview1_mouseleave(sender As Object, e As EventArgs) Handles DataGridView1.MouseLeave
+        If pausedByScan Then Return
         ResumeAutoRefresh(DataGridView1)
     End Sub
+
+#End Region
 
 End Class

@@ -576,11 +576,11 @@ TryBorrower:
 
     End Sub
 
-    Private Sub LinkLabel2_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs) Handles LinkLabel2.LinkClicked
+    Private Sub LinkLabel2_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs)
 
         Dim frm As New BorrowerCreateAccount
-        frm.Show()
-        Me.Hide()
+        frm.Show
+        Hide
 
     End Sub
 
@@ -617,13 +617,107 @@ TryBorrower:
 
     End Sub
 
+    Private Const GMAIL_SENDER As String = "mdalms.bsit01@gmail.com"
+    Private Const GMAIL_APP_PASSWORD As String = "sdsx acwh twht jnba"
+
     Private Sub LinkLabel1_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs) Handles LinkLabel1.LinkClicked
 
-        Dim frm As New ResetPassword1
-        frm.Show()
-        Hide()
+        Dim identifier As String = Microsoft.VisualBasic.Interaction.InputBox("Enter your LRN / Employee No / Email.", "Forgot Password", "").Trim()
+        If identifier = "" Then Exit Sub
+
+        If Not FindResetAccount(identifier) Then
+            MessageBox.Show("Account not found.", "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Exit Sub
+        End If
+
+        Dim targetEmail As String = ResetPassword1.userEmail
+
+        Cursor = Cursors.WaitCursor
+        Dim otp As String = SendResetCode(targetEmail)
+        Cursor = Cursors.Default
+
+        If otp Is Nothing Then Exit Sub
+
+        MessageBox.Show("Account found. A 6-digit verification code was sent to " & MaskEmail(targetEmail) & ".", "Code Sent", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+        If EmailVerificationForm.Verify(Me, targetEmail, otp, Function() SendResetCode(targetEmail)) Then
+            NewPassword.Show()
+            Hide()
+        End If
 
     End Sub
+
+    Private Function MaskEmail(email As String) As String
+        Dim at As Integer = email.IndexOf("@"c)
+        If at <= 0 Then Return email
+
+        Dim visible As Integer = If(at > 2, 2, 1)
+        Return email.Substring(0, visible) & "***" & email.Substring(at)
+    End Function
+
+    Private Function FindResetAccount(identifier As String) As Boolean
+        Try
+            Using con As New MySql.Data.MySqlClient.MySqlConnection(connectionString)
+                con.Open()
+
+                If identifier.Contains("@") Then
+                    If TryFindAccount(con, "SELECT LRN, email FROM borroweredit_tbl WHERE email=@id", identifier, "borroweredit_tbl", "LRN", "LRN") Then Return True
+                    If TryFindAccount(con, "SELECT email FROM user_staff_tbl WHERE email=@id", identifier, "user_staff_tbl", "email", "") Then Return True
+                    If TryFindAccount(con, "SELECT email FROM superadmin_tbl WHERE email=@id", identifier, "superadmin_tbl", "email", "") Then Return True
+                Else
+                    If TryFindAccount(con, "SELECT LRN, email FROM borroweredit_tbl WHERE LRN=@id", identifier, "borroweredit_tbl", "LRN", "") Then Return True
+                    If TryFindAccount(con, "SELECT EmployeeNo, email FROM borroweredit_tbl WHERE EmployeeNo=@id", identifier, "borroweredit_tbl", "EmployeeNo", "") Then Return True
+                End If
+            End Using
+        Catch ex As Exception
+            MessageBox.Show("Error: " & ex.Message)
+        End Try
+
+        Return False
+    End Function
+
+    Private Function TryFindAccount(con As MySql.Data.MySqlClient.MySqlConnection, sql As String, identifier As String,
+                                tableName As String, idColumn As String, valueFromRow As String) As Boolean
+        Using cmd As New MySql.Data.MySqlClient.MySqlCommand(sql, con)
+            cmd.Parameters.AddWithValue("@id", identifier)
+            Using reader As MySql.Data.MySqlClient.MySqlDataReader = cmd.ExecuteReader()
+                If reader.Read() Then
+                    ResetPassword1.userTable = tableName
+                    ResetPassword1.userIdColumn = idColumn
+                    ResetPassword1.userEmail = reader("email").ToString()
+                    ResetPassword1.userIdentifierValue = If(valueFromRow <> "", reader(valueFromRow).ToString(), identifier)
+                    Return True
+                End If
+            End Using
+        End Using
+        Return False
+    End Function
+
+    Private Function SendResetCode(toEmail As String) As String
+        Try
+            Dim code As String = New Random().Next(100000, 999999).ToString()
+
+            Dim smtp As New System.Net.Mail.SmtpClient("smtp.gmail.com")
+            smtp.Port = 587
+            smtp.Credentials = New System.Net.NetworkCredential(GMAIL_SENDER, GMAIL_APP_PASSWORD)
+            smtp.EnableSsl = True
+
+            Dim mail As New System.Net.Mail.MailMessage()
+            mail.From = New System.Net.Mail.MailAddress(GMAIL_SENDER)
+            mail.To.Add(toEmail)
+            mail.Subject = "Password Reset Code"
+            mail.Body = "Your 6-digit reset code is: " & code
+
+            smtp.Send(mail)
+
+            ResetPassword1.resetCode = code
+            Return code
+        Catch ex As Exception
+            Cursor = Cursors.Default
+            MessageBox.Show("Error: " & ex.Message)
+            Return Nothing
+        End Try
+    End Function
 
     Private Sub LinkLabel3_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs) Handles LinkLabel3.LinkClicked
         Dim frm As New TimeInOutScan

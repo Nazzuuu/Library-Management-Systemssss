@@ -44,8 +44,6 @@ Partial Class login
         Panel_btnlogin = New Panel()
         Guna2Elipse1 = New Guna.UI2.WinForms.Guna2Elipse(components)
         PictureBox1 = New PictureBox()
-        LinkLabel2 = New LinkLabel()
-        Label4 = New Label()
         LinkLabel1 = New LinkLabel()
         LinkLabel3 = New LinkLabel()
         Panel1.SuspendLayout()
@@ -68,7 +66,7 @@ Partial Class login
         txtuser.Font = New Font("Calibri", 9.75F, FontStyle.Bold Or FontStyle.Italic)
         txtuser.ForeColor = Color.Black
         txtuser.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtuser.Location = New Point(152, 110)
+        txtuser.Location = New Point(150, 110)
         txtuser.Margin = New Padding(5)
         txtuser.Name = "txtuser"
         txtuser.PlaceholderText = ""
@@ -91,7 +89,7 @@ Partial Class login
         txtpass.Font = New Font("Calibri", 9.75F, FontStyle.Bold Or FontStyle.Italic)
         txtpass.ForeColor = Color.Black
         txtpass.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtpass.Location = New Point(152, 154)
+        txtpass.Location = New Point(150, 154)
         txtpass.Margin = New Padding(5)
         txtpass.Name = "txtpass"
         txtpass.PlaceholderText = ""
@@ -105,7 +103,7 @@ Partial Class login
         Label1.AutoSize = True
         Label1.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
         Label1.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label1.Location = New Point(65, 112)
+        Label1.Location = New Point(63, 112)
         Label1.Name = "Label1"
         Label1.Size = New Size(87, 18)
         Label1.TabIndex = 2
@@ -116,7 +114,7 @@ Partial Class login
         Label2.AutoSize = True
         Label2.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
         Label2.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label2.Location = New Point(65, 159)
+        Label2.Location = New Point(63, 159)
         Label2.Name = "Label2"
         Label2.Size = New Size(81, 18)
         Label2.TabIndex = 3
@@ -193,7 +191,7 @@ Partial Class login
         ' Panel_btnlogin
         ' 
         Panel_btnlogin.Controls.Add(btnlogin)
-        Panel_btnlogin.Location = New Point(162, 197)
+        Panel_btnlogin.Location = New Point(164, 197)
         Panel_btnlogin.Name = "Panel_btnlogin"
         Panel_btnlogin.Size = New Size(191, 57)
         Panel_btnlogin.TabIndex = 7
@@ -207,40 +205,18 @@ Partial Class login
         ' 
         PictureBox1.BackColor = Color.White
         PictureBox1.BackgroundImageLayout = ImageLayout.Zoom
-        PictureBox1.Location = New Point(354, 159)
+        PictureBox1.Location = New Point(352, 159)
         PictureBox1.Name = "PictureBox1"
         PictureBox1.Size = New Size(28, 18)
         PictureBox1.SizeMode = PictureBoxSizeMode.Zoom
         PictureBox1.TabIndex = 8
         PictureBox1.TabStop = False
         ' 
-        ' LinkLabel2
-        ' 
-        LinkLabel2.AutoSize = True
-        LinkLabel2.Font = New Font("Tahoma", 11.25F, FontStyle.Italic, GraphicsUnit.Point, CByte(0))
-        LinkLabel2.Location = New Point(325, 258)
-        LinkLabel2.Name = "LinkLabel2"
-        LinkLabel2.Size = New Size(49, 18)
-        LinkLabel2.TabIndex = 77
-        LinkLabel2.TabStop = True
-        LinkLabel2.Text = "Sign in"
-        ' 
-        ' Label4
-        ' 
-        Label4.AutoSize = True
-        Label4.Font = New Font("Tahoma", 11.25F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
-        Label4.ForeColor = SystemColors.WindowFrame
-        Label4.Location = New Point(139, 258)
-        Label4.Name = "Label4"
-        Label4.Size = New Size(189, 18)
-        Label4.TabIndex = 76
-        Label4.Text = "Don't have an account yet?"
-        ' 
         ' LinkLabel1
         ' 
         LinkLabel1.AutoSize = True
         LinkLabel1.Font = New Font("Tahoma", 11.25F, FontStyle.Italic, GraphicsUnit.Point, CByte(0))
-        LinkLabel1.Location = New Point(192, 276)
+        LinkLabel1.Location = New Point(201, 257)
         LinkLabel1.Name = "LinkLabel1"
         LinkLabel1.Size = New Size(116, 18)
         LinkLabel1.TabIndex = 78
@@ -268,8 +244,6 @@ Partial Class login
         ControlBox = False
         Controls.Add(LinkLabel3)
         Controls.Add(LinkLabel1)
-        Controls.Add(LinkLabel2)
-        Controls.Add(Label4)
         Controls.Add(PictureBox1)
         Controls.Add(Panel_btnlogin)
         Controls.Add(Panel1)
@@ -305,8 +279,6 @@ Partial Class login
     Friend WithEvents Guna2ControlBox1 As Guna.UI2.WinForms.Guna2ControlBox
     Friend WithEvents PictureBox1 As PictureBox
     Friend WithEvents Guna2CirclePictureBox1 As Guna.UI2.WinForms.Guna2CirclePictureBox
-    Friend WithEvents LinkLabel2 As LinkLabel
-    Friend WithEvents Label4 As Label
     Friend WithEvents LinkLabel1 As LinkLabel
     Friend WithEvents LinkLabel3 As LinkLabel
 End Class

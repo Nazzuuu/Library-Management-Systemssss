@@ -91,7 +91,6 @@ Partial Class MainForm
         CirculationToolStripMenuItem = New ToolStripMenuItem()
         BorrowToolStripMenuItem = New ToolStripMenuItem()
         ReturnToolStripMenuItem = New ToolStripMenuItem()
-        BorrowingConfirmationToolStripMenuItem = New ToolStripMenuItem()
         PrintReceiptToolStripMenuItem = New ToolStripMenuItem()
         AttendanceRecordToolStripMenuItem = New ToolStripMenuItem()
         BorrowerAccountToolStripMenuItem1 = New ToolStripMenuItem()
@@ -365,7 +364,7 @@ Partial Class MainForm
         ' 
         ' ProcessStripMenuItem
         ' 
-        ProcessStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {AcquisitionToolStripMenuItem, AccessionToolStripMenuItem, StudentLogsToolStripMenuItem, CirculationToolStripMenuItem, BorrowingConfirmationToolStripMenuItem, PrintReceiptToolStripMenuItem, AttendanceRecordToolStripMenuItem, BorrowerAccountToolStripMenuItem1, LibraryCardToolStripMenuItem})
+        ProcessStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {AcquisitionToolStripMenuItem, AccessionToolStripMenuItem, StudentLogsToolStripMenuItem, CirculationToolStripMenuItem, PrintReceiptToolStripMenuItem, AttendanceRecordToolStripMenuItem, BorrowerAccountToolStripMenuItem1, LibraryCardToolStripMenuItem})
         ProcessStripMenuItem.ForeColor = Color.White
         ProcessStripMenuItem.Name = "ProcessStripMenuItem"
         ProcessStripMenuItem.Size = New Size(102, 22)
@@ -375,14 +374,14 @@ Partial Class MainForm
         ' 
         AcquisitionToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         AcquisitionToolStripMenuItem.Name = "AcquisitionToolStripMenuItem"
-        AcquisitionToolStripMenuItem.Size = New Size(278, 22)
+        AcquisitionToolStripMenuItem.Size = New Size(244, 22)
         AcquisitionToolStripMenuItem.Text = "🛍️ Acquisition"
         ' 
         ' AccessionToolStripMenuItem
         ' 
         AccessionToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         AccessionToolStripMenuItem.Name = "AccessionToolStripMenuItem"
-        AccessionToolStripMenuItem.Size = New Size(278, 22)
+        AccessionToolStripMenuItem.Size = New Size(244, 22)
         AccessionToolStripMenuItem.Text = "🔢 Accession"
         ' 
         ' StudentLogsToolStripMenuItem
@@ -390,7 +389,7 @@ Partial Class MainForm
         StudentLogsToolStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {TimeInToolStripMenuItem})
         StudentLogsToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         StudentLogsToolStripMenuItem.Name = "StudentLogsToolStripMenuItem"
-        StudentLogsToolStripMenuItem.Size = New Size(278, 22)
+        StudentLogsToolStripMenuItem.Size = New Size(244, 22)
         StudentLogsToolStripMenuItem.Text = "📝 Attendance"
         ' 
         ' TimeInToolStripMenuItem
@@ -405,7 +404,7 @@ Partial Class MainForm
         CirculationToolStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {BorrowToolStripMenuItem, ReturnToolStripMenuItem})
         CirculationToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         CirculationToolStripMenuItem.Name = "CirculationToolStripMenuItem"
-        CirculationToolStripMenuItem.Size = New Size(278, 22)
+        CirculationToolStripMenuItem.Size = New Size(244, 22)
         CirculationToolStripMenuItem.Text = "🔄 Circulation"
         ' 
         ' BorrowToolStripMenuItem
@@ -422,39 +421,32 @@ Partial Class MainForm
         ReturnToolStripMenuItem.Size = New Size(177, 22)
         ReturnToolStripMenuItem.Text = "📤 Returning"
         ' 
-        ' BorrowingConfirmationToolStripMenuItem
-        ' 
-        BorrowingConfirmationToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        BorrowingConfirmationToolStripMenuItem.Name = "BorrowingConfirmationToolStripMenuItem"
-        BorrowingConfirmationToolStripMenuItem.Size = New Size(278, 22)
-        BorrowingConfirmationToolStripMenuItem.Text = "✅ Borrowing Confirmation"
-        ' 
         ' PrintReceiptToolStripMenuItem
         ' 
         PrintReceiptToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         PrintReceiptToolStripMenuItem.Name = "PrintReceiptToolStripMenuItem"
-        PrintReceiptToolStripMenuItem.Size = New Size(278, 22)
+        PrintReceiptToolStripMenuItem.Size = New Size(244, 22)
         PrintReceiptToolStripMenuItem.Text = "🖨️ Print Receipt"
         ' 
         ' AttendanceRecordToolStripMenuItem
         ' 
         AttendanceRecordToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         AttendanceRecordToolStripMenuItem.Name = "AttendanceRecordToolStripMenuItem"
-        AttendanceRecordToolStripMenuItem.Size = New Size(278, 22)
+        AttendanceRecordToolStripMenuItem.Size = New Size(244, 22)
         AttendanceRecordToolStripMenuItem.Text = "⌛Time-in/Out Record"
         ' 
         ' BorrowerAccountToolStripMenuItem1
         ' 
         BorrowerAccountToolStripMenuItem1.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         BorrowerAccountToolStripMenuItem1.Name = "BorrowerAccountToolStripMenuItem1"
-        BorrowerAccountToolStripMenuItem1.Size = New Size(278, 22)
+        BorrowerAccountToolStripMenuItem1.Size = New Size(244, 22)
         BorrowerAccountToolStripMenuItem1.Text = ChrW(55358) & ChrW(57002) & " Borrower Account"
         ' 
         ' LibraryCardToolStripMenuItem
         ' 
         LibraryCardToolStripMenuItem.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         LibraryCardToolStripMenuItem.Name = "LibraryCardToolStripMenuItem"
-        LibraryCardToolStripMenuItem.Size = New Size(278, 22)
+        LibraryCardToolStripMenuItem.Size = New Size(244, 22)
         LibraryCardToolStripMenuItem.Text = ChrW(55358) & ChrW(57002) & " Library Card"
         ' 
         ' Guna2Elipse3
@@ -1321,7 +1313,6 @@ Partial Class MainForm
     Friend WithEvents AttendanceRecordToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents btnexit As Guna.UI2.WinForms.Guna2Button
     Friend WithEvents BorrowingHistoryToolStripMenuItem As ToolStripMenuItem
-    Friend WithEvents BorrowingConfirmationToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents Guna2HtmlLabel1 As Guna.UI2.WinForms.Guna2HtmlLabel
     Friend WithEvents lbltotalbooks As Guna.UI2.WinForms.Guna2HtmlLabel
     Friend WithEvents btntotalbooks As Guna.UI2.WinForms.Guna2Button

@@ -75,6 +75,8 @@ Public Class BorrowBook
 
 
     Private Sub BorrowBook_SetupSelectGrid(sender As Object, e As EventArgs) Handles MyBase.Load
+        txtname.Enabled = False
+
         DataGridView2.ReadOnly = True
         DataGridView2.AllowUserToAddRows = False
         DataGridView2.SelectionMode = DataGridViewSelectionMode.FullRowSelect
@@ -91,6 +93,8 @@ Public Class BorrowBook
         LoadSelectBooks()
         LoadAvailableBooks()
 
+        UpdateBookGridState()
+
         StartAutoRefreshTimers()
     End Sub
 
@@ -100,6 +104,27 @@ Public Class BorrowBook
             ApplyBorrowerLoginRestriction()
             RefreshMaxBooksNow()
         End If
+    End Sub
+
+
+    Private Function IsBorrowerReady() As Boolean
+        Return txtname.Text.Trim() <> ""
+    End Function
+
+    Private Sub UpdateBookGridState()
+        Dim ready As Boolean = IsBorrowerReady()
+
+        If DataGridView2.Enabled <> ready Then
+            DataGridView2.Enabled = ready
+        End If
+
+        If Not ready Then
+            ClearSelectedBooks()
+        End If
+    End Sub
+
+    Private Sub txtname_TextChanged(sender As Object, e As EventArgs) Handles txtname.TextChanged
+        UpdateBookGridState()
     End Sub
 
 
@@ -887,6 +912,8 @@ Public Class BorrowBook
     End Sub
 
     Private Sub ToggleBookRow(row As DataGridViewRow)
+        If Not IsBorrowerReady() Then Exit Sub
+
         If maxBooks = 0 Then
             MessageBox.Show("Please select Borrower Type first.", "Borrower Type", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Exit Sub

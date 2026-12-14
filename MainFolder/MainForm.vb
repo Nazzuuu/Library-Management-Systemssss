@@ -392,7 +392,6 @@ Public Class MainForm
         Panel_dash.Controls.Remove(TimeInOutRecord)
         Panel_dash.Controls.Remove(BorrowingHistory)
         Panel_dash.Controls.Remove(Penalty)
-        Panel_dash.Controls.Remove(BookBorrowingConfirmation)
         Panel_dash.Controls.Remove(Returning)
         Panel_dash.Controls.Remove(AuditTrail)
         Panel_dash.Controls.Remove(ReportsForm)
@@ -436,7 +435,6 @@ Public Class MainForm
         Panel_dash.Controls.Remove(TimeInOutRecord)
         Panel_dash.Controls.Remove(BorrowingHistory)
         Panel_dash.Controls.Remove(Penalty)
-        Panel_dash.Controls.Remove(BookBorrowingConfirmation)
         Panel_dash.Controls.Remove(Returning)
         Panel_dash.Controls.Remove(AuditTrail)
         Panel_dash.Controls.Remove(ReportsForm)
@@ -481,7 +479,6 @@ Public Class MainForm
         Panel_dash.Controls.Remove(TimeInOutRecord)
         Panel_dash.Controls.Remove(BorrowingHistory)
         Panel_dash.Controls.Remove(Penalty)
-        Panel_dash.Controls.Remove(BookBorrowingConfirmation)
         Panel_dash.Controls.Remove(Returning)
         Panel_dash.Controls.Remove(ReportsForm)
 
@@ -541,7 +538,6 @@ Public Class MainForm
         Panel_dash.Controls.Remove(TimeInOutRecord)
         Panel_dash.Controls.Remove(BorrowingHistory)
         Panel_dash.Controls.Remove(Penalty)
-        Panel_dash.Controls.Remove(BookBorrowingConfirmation)
         Panel_dash.Controls.Remove(Returning)
         Panel_dash.Controls.Remove(AuditTrail)
         Panel_dash.Controls.Remove(ReportsForm)
@@ -1402,35 +1398,6 @@ Public Class MainForm
 
     End Sub
 
-    Private Sub BorrowingConfirmationToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles BorrowingConfirmationToolStripMenuItem.Click
-
-        For Each form In Application.OpenForms
-            If TypeOf form Is BookBorrowingConfirmation Then
-                Dim confForm = DirectCast(form, BookBorrowingConfirmation)
-                Application.DoEvents()
-                System.Threading.Thread.Sleep(150)
-                confForm.refreshconfirmation()
-                Exit For
-            End If
-        Next
-
-        Panel_dash.Controls.Clear()
-
-        With BookBorrowingConfirmation
-            .TopLevel = False
-            .TopMost = True
-            .BringToFront()
-            Panel_dash.Controls.Add(BookBorrowingConfirmation)
-
-            .Show()
-
-            Book.DataGridView1.ClearSelection()
-            Book.DataGridView1.CurrentCell = Nothing
-        End With
-
-        lblform.Text = "CONFIRMATION FORM"
-
-    End Sub
 
     Private Sub PenaltyToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles PenaltyToolStripMenuItem.Click
 
