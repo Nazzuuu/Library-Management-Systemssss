@@ -584,15 +584,39 @@ TryBorrower:
 
     End Sub
 
-    Private Sub login_KeyDown(sender As Object, e As KeyEventArgs) Handles MyBase.KeyDown
+    Private isOpeningServerForm As Boolean = False
+
+    Private Async Sub login_KeyDown(sender As Object, e As KeyEventArgs) Handles MyBase.KeyDown
         If e.Control AndAlso e.Shift AndAlso e.KeyCode = Keys.Enter Then
+            e.SuppressKeyPress = True
+
+            If isOpeningServerForm Then Return
+
+            Dim openForm As ServerConnection = Application.OpenForms.OfType(Of ServerConnection)().FirstOrDefault()
+            If openForm IsNot Nothing Then
+                openForm.BringToFront()
+                Return
+            End If
+
+            isOpeningServerForm = True
+            Dim serverForm As ServerConnection = Nothing
+
             Try
-                Dim serverForm As New ServerConnection()
-                serverForm.Show()
-                serverForm.BringToFront()
+                serverForm = New ServerConnection()
+
+                If Await serverForm.AuthenticateAdminAsync() Then
+                    serverForm.Show()
+                    serverForm.BringToFront()
+                Else
+                    serverForm.Dispose()
+                End If
             Catch ex As Exception
+                If serverForm IsNot Nothing Then serverForm.Dispose()
                 MessageBox.Show("Unable to open Server Connection form: " & ex.Message,
                             "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Finally
+                Application.UseWaitCursor = False
+                isOpeningServerForm = False
             End Try
         End If
     End Sub

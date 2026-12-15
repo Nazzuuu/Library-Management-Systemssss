@@ -19,8 +19,6 @@ Public Class PenaltyTeacher
         clear_details_only()
     End Sub
 
-    ' Scrollable list that shows every book with its own status.
-    ' It takes the place of lblborrowedbooks and mirrors its text.
     Private Sub SetupBookList()
         If txtbooklist IsNot Nothing Then Return
 
@@ -48,14 +46,13 @@ Public Class PenaltyTeacher
         txtbooklist.ScrollBars = ScrollBars.None
         txtbooklist.Text = lblborrowedbooks.Text
 
-        ' Show the scrollbar only when the list does not fit
+
         If txtbooklist.GetLineFromCharIndex(txtbooklist.TextLength) >= 3 Then
             txtbooklist.ScrollBars = ScrollBars.Vertical
         End If
     End Sub
 
-    ' Shows one book status per line in place of lblbookstatus.
-    ' Two lines fit; a scrollbar appears when there are more.
+
     Private Sub SetupStatusList()
         If txtstatuslist IsNot Nothing Then Return
 
@@ -95,22 +92,13 @@ Public Class PenaltyTeacher
             cbremarks.Items.Add("Not Paid")
         End If
 
-        'If cbsort.Items.Count = 0 Then
-        '    cbsort.Items.Add("Not Penalized")
-        '    cbsort.Items.Add("Penalized")
-        'End If
-        'cbsort.SelectedIndex = 0
+
     End Sub
 
     Public Sub RefreshPenaltyData()
         Dim statusFilter As String = "NOT PENALIZED"
 
-        'If cbsort.SelectedItem IsNot Nothing Then
-        '    Select Case cbsort.SelectedItem.ToString()
-        '        Case "Not Penalized" : statusFilter = "NOT PENALIZED"
-        '        Case "Penalized" : statusFilter = "PENALIZED"
-        '    End Select
-        'End If
+
 
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
 
@@ -348,7 +336,7 @@ Public Class PenaltyTeacher
 
                             If Not String.IsNullOrWhiteSpace(cleanBook) Then
 
-                                ' One line per returned book, with its own status
+
                                 bookLines.Add(cleanBook & " - " & statusVal)
 
                                 If Not _currentBooksList.Any(
@@ -394,7 +382,7 @@ Public Class PenaltyTeacher
         Dim totalFee As Decimal = 0D
         Dim transactionNo As String = txttransaction.Text.Trim()
 
-        ' Store each book's title, status, due date, and return date.
+
         Dim penaltyBooks As New List(Of Tuple(Of String, String, DateTime, DateTime))
 
         Dim query As String =
@@ -463,7 +451,7 @@ Public Class PenaltyTeacher
 
         End Using
 
-        ' Get the Teacher's overdue settings.
+
         Dim overdueDays As Integer = 0
         Dim overduePeriodFee As Decimal = 0D
         Dim overdueSettingsFound As Boolean = False
@@ -493,7 +481,7 @@ Public Class PenaltyTeacher
 
         End Using
 
-        ' Calculate each book's penalty.
+
         For Each item In penaltyBooks
 
             Dim bookTitle As String = item.Item1
@@ -527,7 +515,7 @@ Public Class PenaltyTeacher
 
             If bookStatus = "Lost" Then
 
-                ' Lost Book: Get actual book price.
+
                 Dim priceQuery As String =
                 "SELECT `BookPrice` FROM `acquisition_tbl` " &
                 "WHERE `BookTitle` = @bookTitle LIMIT 1"
@@ -546,7 +534,7 @@ Public Class PenaltyTeacher
 
             ElseIf bookStatus = "Overdue" Then
 
-                ' Overdue: Calculate using Teacher's configured days and fee.
+
                 If overdueSettingsFound AndAlso
                dueDate <> DateTime.MinValue AndAlso
                returnDate <> DateTime.MinValue Then
@@ -567,7 +555,7 @@ Public Class PenaltyTeacher
 
             Else
 
-                ' Damaged Book: Get Teacher's configured amount.
+
                 Dim penaltyQuery As String =
                 "SELECT `Amount` FROM `penalty_management_tbl` " &
                 "WHERE TRIM(`PenaltyType`) = TRIM(@penaltyType) " &
@@ -774,10 +762,6 @@ Public Class PenaltyTeacher
 
             Else
 
-                '==========================================================
-                ' INSERT EACH BOOK AS ITS OWN ROW IN pur_tbl
-                ' DO NOT CREATE A COMBINED BOOKTITLE WITH " | "
-                '==========================================================
 
                 If _currentBooksList.Count > 0 Then
 
