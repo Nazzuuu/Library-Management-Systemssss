@@ -987,6 +987,8 @@ Module GlobalVarsModule
                         Return
                     End If
 
+                    dt = GridPager.Paginate(grid, dt)
+
                     Dim existing As DataTable = GetBoundTable(grid)
                     If existing IsNot Nothing AndAlso MergeDataTableInPlace(existing, dt) Then
                         Return

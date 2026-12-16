@@ -20,6 +20,7 @@ Public Class Returning
     Private Const COL_STATUS As String = "colStatus"
 
     Private Shared ReadOnly StatusChoices As String() = {"Normal", "Overdue", "Damaged (Minor)", "Damaged (Major)", "Damaged (Irreparable)", "Lost"}
+    Private pager As GridPager
 
     Private Enum MsgKind
         Info
@@ -441,7 +442,7 @@ Public Class Returning
         RefreshReturningData()
         UpdateActionButtons()
         ShowMessage("Scan the Transaction Receipt to load the books. Click a history row to edit a returned book.")
-
+        pager = New GridPager(DataGridView1, 10)
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, "SELECT * FROM `returning_tbl` ORDER BY ID DESC", 2000)
 
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated_Returning

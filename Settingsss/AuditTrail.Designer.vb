@@ -1,9 +1,9 @@
-﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
+﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class AuditTrail
     Inherits System.Windows.Forms.Form
 
     'Form overrides dispose to clean up the component list.
-    <System.Diagnostics.DebuggerNonUserCode()> _
+    <System.Diagnostics.DebuggerNonUserCode()>
     Protected Overrides Sub Dispose(ByVal disposing As Boolean)
         Try
             If disposing AndAlso components IsNot Nothing Then
@@ -20,7 +20,7 @@ Partial Class AuditTrail
     'NOTE: The following procedure is required by the Windows Form Designer
     'It can be modified using the Windows Form Designer.  
     'Do not modify it using the code editor.
-    <System.Diagnostics.DebuggerStepThrough()> _
+    <System.Diagnostics.DebuggerStepThrough()>
     Private Sub InitializeComponent()
         components = New ComponentModel.Container()
         Dim CustomizableEdges7 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
@@ -31,12 +31,19 @@ Partial Class AuditTrail
         Dim CustomizableEdges4 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges5 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim CustomizableEdges6 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges9 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges10 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges11 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
+        Dim CustomizableEdges12 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
         Dim DataGridViewCellStyle1 As DataGridViewCellStyle = New DataGridViewCellStyle()
         Dim DataGridViewCellStyle2 As DataGridViewCellStyle = New DataGridViewCellStyle()
         Dim DataGridViewCellStyle3 As DataGridViewCellStyle = New DataGridViewCellStyle()
         Dim DataGridViewCellStyle4 As DataGridViewCellStyle = New DataGridViewCellStyle()
         panel_timein = New Panel()
         Guna2GroupBox1 = New Guna.UI2.WinForms.Guna2GroupBox()
+        btnnext = New Guna.UI2.WinForms.Guna2Button()
+        lblpage = New Label()
+        btnprev = New Guna.UI2.WinForms.Guna2Button()
         cbfilter = New Guna.UI2.WinForms.Guna2ComboBox()
         Label3 = New Label()
         Guna2Panel1 = New Guna.UI2.WinForms.Guna2Panel()
@@ -66,6 +73,9 @@ Partial Class AuditTrail
         Guna2GroupBox1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Guna2GroupBox1.BorderRadius = 9
         Guna2GroupBox1.BorderThickness = 2
+        Guna2GroupBox1.Controls.Add(btnnext)
+        Guna2GroupBox1.Controls.Add(lblpage)
+        Guna2GroupBox1.Controls.Add(btnprev)
         Guna2GroupBox1.Controls.Add(cbfilter)
         Guna2GroupBox1.Controls.Add(Label3)
         Guna2GroupBox1.Controls.Add(Guna2Panel1)
@@ -73,13 +83,63 @@ Partial Class AuditTrail
         Guna2GroupBox1.CustomBorderColor = Color.Transparent
         Guna2GroupBox1.CustomizableEdges = CustomizableEdges7
         Guna2GroupBox1.FillColor = Color.Transparent
-        Guna2GroupBox1.Font = New Font("Segoe UI", 9F)
+        Guna2GroupBox1.Font = New Font("Segoe UI", 9.0F)
         Guna2GroupBox1.ForeColor = SystemColors.Control
         Guna2GroupBox1.Location = New Point(12, 13)
         Guna2GroupBox1.Name = "Guna2GroupBox1"
         Guna2GroupBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges8
         Guna2GroupBox1.Size = New Size(1333, 626)
         Guna2GroupBox1.TabIndex = 0
+        ' 
+        ' btnnext
+        ' 
+        btnnext.BorderRadius = 8
+        btnnext.Cursor = Cursors.Hand
+        btnnext.CustomizableEdges = CustomizableEdges11
+        btnnext.DisabledState.BorderColor = Color.DarkGray
+        btnnext.DisabledState.CustomBorderColor = Color.DarkGray
+        btnnext.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
+        btnnext.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
+        btnnext.FillColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        btnnext.Font = New Font("Tahoma", 9.75F, FontStyle.Bold)
+        btnnext.ForeColor = Color.White
+        btnnext.Location = New Point(730, 577)
+        btnnext.Name = "btnnext"
+        btnnext.ShadowDecoration.CustomizableEdges = CustomizableEdges12
+        btnnext.Size = New Size(40, 30)
+        btnnext.TabIndex = 98
+        btnnext.Text = ">"
+        ' 
+        ' lblpage
+        ' 
+        lblpage.AutoSize = False
+        lblpage.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lblpage.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        lblpage.Location = New Point(606, 584)
+        lblpage.Name = "lblpage"
+        lblpage.Size = New Size(118, 16)
+        lblpage.TabIndex = 97
+        lblpage.Text = "Page 1 of 1"
+        lblpage.TextAlign = ContentAlignment.MiddleCenter
+        ' 
+        ' btnprev
+        ' 
+        btnprev.BorderRadius = 8
+        btnprev.Cursor = Cursors.Hand
+        btnprev.CustomizableEdges = CustomizableEdges9
+        btnprev.DisabledState.BorderColor = Color.DarkGray
+        btnprev.DisabledState.CustomBorderColor = Color.DarkGray
+        btnprev.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
+        btnprev.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
+        btnprev.FillColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        btnprev.Font = New Font("Tahoma", 9.75F, FontStyle.Bold)
+        btnprev.ForeColor = Color.White
+        btnprev.Location = New Point(560, 577)
+        btnprev.Name = "btnprev"
+        btnprev.ShadowDecoration.CustomizableEdges = CustomizableEdges10
+        btnprev.Size = New Size(40, 30)
+        btnprev.TabIndex = 96
+        btnprev.Text = "<"
         ' 
         ' cbfilter
         ' 
@@ -146,7 +206,7 @@ Partial Class AuditTrail
         Guna2GradientPanel1.Location = New Point(25, 68)
         Guna2GradientPanel1.Name = "Guna2GradientPanel1"
         Guna2GradientPanel1.ShadowDecoration.CustomizableEdges = CustomizableEdges6
-        Guna2GradientPanel1.Size = New Size(1283, 541)
+        Guna2GradientPanel1.Size = New Size(1283, 501)
         Guna2GradientPanel1.TabIndex = 45
         ' 
         ' DataGridView1
@@ -170,7 +230,7 @@ Partial Class AuditTrail
         DataGridView1.Cursor = Cursors.Hand
         DataGridViewCellStyle2.Alignment = DataGridViewContentAlignment.MiddleLeft
         DataGridViewCellStyle2.BackColor = SystemColors.Window
-        DataGridViewCellStyle2.Font = New Font("Segoe UI", 9F)
+        DataGridViewCellStyle2.Font = New Font("Segoe UI", 9.0F)
         DataGridViewCellStyle2.ForeColor = SystemColors.Control
         DataGridViewCellStyle2.SelectionBackColor = SystemColors.Highlight
         DataGridViewCellStyle2.SelectionForeColor = SystemColors.HighlightText
@@ -182,7 +242,7 @@ Partial Class AuditTrail
         DataGridView1.ReadOnly = True
         DataGridViewCellStyle3.Alignment = DataGridViewContentAlignment.TopCenter
         DataGridViewCellStyle3.BackColor = SystemColors.Control
-        DataGridViewCellStyle3.Font = New Font("Segoe UI", 9F)
+        DataGridViewCellStyle3.Font = New Font("Segoe UI", 9.0F)
         DataGridViewCellStyle3.ForeColor = SystemColors.WindowText
         DataGridViewCellStyle3.SelectionBackColor = SystemColors.Highlight
         DataGridViewCellStyle3.SelectionForeColor = SystemColors.HighlightText
@@ -191,11 +251,11 @@ Partial Class AuditTrail
         DataGridView1.RowHeadersVisible = False
         DataGridView1.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing
         DataGridViewCellStyle4.Alignment = DataGridViewContentAlignment.TopCenter
-        DataGridViewCellStyle4.Font = New Font("Tahoma", 9F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
+        DataGridViewCellStyle4.Font = New Font("Tahoma", 9.0F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
         DataGridViewCellStyle4.ForeColor = Color.Black
         DataGridView1.RowsDefaultCellStyle = DataGridViewCellStyle4
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
-        DataGridView1.Size = New Size(1234, 497)
+        DataGridView1.Size = New Size(1234, 457)
         DataGridView1.TabIndex = 25
         ' 
         ' Guna2Elipse1
@@ -205,7 +265,7 @@ Partial Class AuditTrail
         ' 
         ' AuditTrail
         ' 
-        AutoScaleDimensions = New SizeF(7F, 15F)
+        AutoScaleDimensions = New SizeF(7.0F, 15.0F)
         AutoScaleMode = AutoScaleMode.Font
         ClientSize = New Size(1370, 700)
         Controls.Add(panel_timein)
@@ -235,4 +295,7 @@ Partial Class AuditTrail
     Friend WithEvents Label3 As Label
     Friend WithEvents Guna2Panel1 As Guna.UI2.WinForms.Guna2Panel
     Friend WithEvents Label13 As Label
+    Friend WithEvents btnprev As Guna.UI2.WinForms.Guna2Button
+    Friend WithEvents lblpage As Label
+    Friend WithEvents btnnext As Guna.UI2.WinForms.Guna2Button
 End Class

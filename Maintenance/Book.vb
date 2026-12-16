@@ -48,9 +48,12 @@ Public Class Book
     Private isEditMode As Boolean = False
     Private editSnapshot As String = ""
 
+    
+      Private pager As GridPager
 
     Private Sub Book_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
+        pager = New GridPager(DataGridView1, 10)
         TopMost = True
         Me.Font = New Font("Baskerville Old Face", 9)
         Me.Refresh()

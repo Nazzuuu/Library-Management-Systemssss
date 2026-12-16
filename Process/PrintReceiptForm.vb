@@ -15,7 +15,7 @@ Public Class PrintReceiptForm
     Private PrintingUserRole As String = String.Empty
     Private Const PRINTER_DPI As Single = 203.0F
     Private Const MAX_PIXEL_WIDTH As Integer = 460
-
+    Private pager As GridPager
     Private Sub PrintReceipt_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
         DataGridView1.ClearSelection()
         refreshreceipt()
@@ -556,6 +556,7 @@ Public Class PrintReceiptForm
         refreshreceipt()
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, "SELECT * FROM `printreceipt_tbl`", 2000)
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
     Public Sub refreshreceipt()

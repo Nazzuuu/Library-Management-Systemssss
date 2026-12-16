@@ -13,6 +13,7 @@ Public Class Section
     Private oldStrandName As String = ""
 
 
+    Private pager As GridPager
     Private Function NormalizeDept(ByVal d As String) As String
         If String.IsNullOrWhiteSpace(d) Then Return ""
         Return d.Trim().ToLower().Replace(".", "").Replace(" ", "").Replace("-", "").Replace("_", "")
@@ -84,6 +85,8 @@ Public Class Section
     Private Sub Section_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         DisablePaste_AllTextBoxes()
+
+        pager = New GridPager(DataGridView1, 10)
 
         TopMost = True
         Me.Refresh()

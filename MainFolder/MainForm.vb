@@ -1403,19 +1403,18 @@ Public Class MainForm
 
         Panel_dash.Controls.Clear()
 
-        'With Penalty
-        '    .TopLevel = False
-        '    .TopMost = True
-        '    .BringToFront()
-        '    Panel_dash.Controls.Add(Penalty)
+        With PenaltyMain
+            .TopLevel = False
+            .TopMost = True
+            .BringToFront()
+            Panel_dash.Controls.Add(PenaltyMain)
 
-        '    .Show()
+            .Show()
+            .RefreshAll()
 
-        '    Book.DataGridView1.ClearSelection()
-        '    Book.DataGridView1.CurrentCell = Nothing
-        'End With
-
-        PenaltyFormm.ShowDialog()
+            Book.DataGridView1.ClearSelection()
+            Book.DataGridView1.CurrentCell = Nothing
+        End With
 
         lblform.Text = "PENALTY FORM"
 

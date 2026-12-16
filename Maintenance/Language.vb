@@ -7,6 +7,8 @@ Public Class Language
     Private isEditMode As Boolean = False
     Private oldLanguageName As String = ""
 
+    Private pager As GridPager
+
     Private Sub Language_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         TopMost = True
@@ -16,6 +18,7 @@ Public Class Language
 
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)
+        pager = New GridPager(DataGridView1, 10)
 
     End Sub
 

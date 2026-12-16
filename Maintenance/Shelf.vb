@@ -9,9 +9,12 @@ Public Class Shelf
     Private isEditMode As Boolean = False
     Private oldShelfName As String = ""
 
+    Private pager As GridPager
     Private Sub Shelf_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         DisablePaste_AllTextBoxes()
+
+        pager = New GridPager(DataGridView1, 10)
 
         TopMost = True
         Me.Refresh()

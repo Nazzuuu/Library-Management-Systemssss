@@ -11,21 +11,14 @@ Imports MySql.Data.MySqlClient
 Public Class ServerConnection
 
     Private Const DEFAULT_DB As String = "laybsisu_dbs"
-    Private Const MYSQL_PORT As Integer = 3306
-
-
-    Private Const PAIR_USER As String = "mdalms_pair"
-    Private Const PAIR_DB As String = "mdalms_pairing"
-
-    Private Const PIN_FILE As String = "admin.pin"
-    Private Const SERVER_FILE As String = "server.role"
 
     Private Const MIN_PIN_LENGTH As Integer = 6
-    Private Const PIN_ITERATIONS As Integer = 100000
     Private Const MAX_PIN_ATTEMPTS As Integer = 3
 
-    Private Const COLLAPSED_HEIGHT As Integer = 326
-    Private Const EXPANDED_HEIGHT As Integer = 462
+    Private Const COLLAPSED_HEIGHT As Integer = 372
+    Private Const EXPANDED_HEIGHT As Integer = 508
+
+    Private Const REQUEST_TEXT As String = "REQUEST TO MAKE THIS PC THE SERVER"
 
     Private ReadOnly okColor As Color = Color.FromArgb(0, 128, 0)
     Private ReadOnly errColor As Color = Color.Firebrick
@@ -35,6 +28,10 @@ Public Class ServerConnection
     Private isClient As Boolean = False
     Private pairedInfo As PairInfo = Nothing
     Private lastPairError As Integer = 0
+    Private lastPairMessage As String = ""
+    Private transferWaiting As Boolean = False
+    Private transferCancel As Boolean = False
+    Private transferCanCancel As Boolean = False
 
     Private Class PairInfo
         Public Property Host As String
@@ -66,6 +63,8 @@ Public Class ServerConnection
 
         TopMost = True
 
+        ServerTransfer.UseLocalAddressIfServer()
+
         txtserver.Text = My.Settings.Server
 
         Dim savedUser As String = If(My.Settings.Username, "").Trim()
@@ -85,6 +84,8 @@ Public Class ServerConnection
         chkedit.Checked = False
         ApplyEditState()
         SetStatus("Not tested yet.", infoColor)
+        btnrequest.Enabled = False
+        ServerTransfer.StartMonitor()
 
 
         Try
@@ -126,104 +127,6 @@ Public Class ServerConnection
         ApplyEditState()
     End Sub
 
-
-    Private Function GetDataFolder() As String
-        Dim candidates() As String = {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MDA-LMS"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MDA-LMS")
-        }
-
-        For Each d As String In candidates
-            Try
-                Directory.CreateDirectory(d)
-                Dim probe As String = Path.Combine(d, "write.test")
-                File.WriteAllText(probe, "ok")
-                File.Delete(probe)
-                Return d
-            Catch
-            End Try
-        Next
-
-        Return candidates(1)
-    End Function
-
-    Private Function GetDataFilePath(fileName As String) As String
-        Dim dirs() As String = {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MDA-LMS"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MDA-LMS")
-        }
-
-        For Each d As String In dirs
-            Dim f As String = Path.Combine(d, fileName)
-            If File.Exists(f) Then Return f
-        Next
-
-        Return Path.Combine(GetDataFolder(), fileName)
-    End Function
-
-    Private Function IsServerDevice() As Boolean
-        Return File.Exists(GetDataFilePath(SERVER_FILE))
-    End Function
-
-    Private Sub LogChange(action As String)
-        Try
-            Dim line As String = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") & " | " & Environment.UserName & " | " & action
-            File.AppendAllText(Path.Combine(GetDataFolder(), "connection-changes.log"), line & Environment.NewLine)
-        Catch
-        End Try
-    End Sub
-
-    Private Function AskSecret(title As String, prompt As String) As String
-        Using f As New Form()
-            f.Text = title
-            f.FormBorderStyle = FormBorderStyle.FixedDialog
-            f.StartPosition = FormStartPosition.CenterScreen
-            f.MaximizeBox = False
-            f.MinimizeBox = False
-            f.ShowInTaskbar = False
-            f.TopMost = True
-            f.ClientSize = New Size(320, 170)
-
-            Dim lbl As New Label() With {
-                .Text = prompt,
-                .AutoSize = False,
-                .Location = New Point(15, 12),
-                .Size = New Size(290, 60)
-            }
-
-            Dim txt As New TextBox() With {
-                .UseSystemPasswordChar = True,
-                .Location = New Point(15, 80),
-                .Width = 290
-            }
-
-            Dim ok As New Button() With {
-                .Text = "OK",
-                .DialogResult = DialogResult.OK,
-                .Location = New Point(145, 122),
-                .Size = New Size(75, 28)
-            }
-
-            Dim cancel As New Button() With {
-                .Text = "Cancel",
-                .DialogResult = DialogResult.Cancel,
-                .Location = New Point(230, 122),
-                .Size = New Size(75, 28)
-            }
-
-            f.Controls.Add(lbl)
-            f.Controls.Add(txt)
-            f.Controls.Add(ok)
-            f.Controls.Add(cancel)
-            f.AcceptButton = ok
-            f.CancelButton = cancel
-
-            If f.ShowDialog() = DialogResult.OK Then
-                Return txt.Text
-            End If
-            Return Nothing
-        End Using
-    End Function
 
 
 
@@ -362,42 +265,8 @@ Public Class ServerConnection
         End Try
     End Function
 
-    Private Function VerifyPin(pinFile As String, pin As String) As Boolean
-        Try
-            Dim parts() As String = File.ReadAllText(pinFile).Trim().Split(":"c)
-            If parts.Length <> 2 Then Return False
-
-            Dim salt As Byte() = Convert.FromBase64String(parts(0))
-            Dim expected As Byte() = Convert.FromBase64String(parts(1))
-            Dim actual As Byte() = Rfc2898DeriveBytes.Pbkdf2(pin, salt, PIN_ITERATIONS, HashAlgorithmName.SHA256, expected.Length)
-
-            Dim diff As Integer = 0
-            For i As Integer = 0 To expected.Length - 1
-                diff = diff Or (CInt(actual(i)) Xor CInt(expected(i)))
-            Next
-            Return diff = 0
-        Catch
-            Return False
-        End Try
-    End Function
 
 
-
-
-    Private Function PairPassword(pin As String) As String
-        Dim salt As Byte() = Encoding.UTF8.GetBytes("MDA-LMS-PAIRING")
-        Dim hash As Byte() = Rfc2898DeriveBytes.Pbkdf2(pin, salt, PIN_ITERATIONS, HashAlgorithmName.SHA256, 20)
-        Return Convert.ToHexString(hash)
-    End Function
-
-    Private Function RandomText(length As Integer) As String
-        Const CHARS As String = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
-        Dim sb As New StringBuilder()
-        For i As Integer = 1 To length
-            sb.Append(CHARS(RandomNumberGenerator.GetInt32(CHARS.Length)))
-        Next
-        Return sb.ToString()
-    End Function
 
     Private Function ReadPairing(host As String, pin As String) As PairInfo
         Try
@@ -426,6 +295,7 @@ Public Class ServerConnection
             End Using
         Catch ex As Exception
             Debug.WriteLine("Pairing error: " & ex.Message)
+            lastPairMessage = ex.Message
             Dim number As Integer = GetMySqlErrorNumber(ex)
             If number <> 0 Then lastPairError = number
         End Try
@@ -474,6 +344,8 @@ Public Class ServerConnection
     End Sub
 
     Private Sub ApplyRoleLabels()
+        btnrequest.Enabled = isClient AndAlso Not IsServerDevice()
+
         If IsServerDevice() Then
             Text = "Server Connection - THIS DEVICE IS THE SERVER"
             btnsetup.Text = "✔ THIS DEVICE IS THE SERVER (SET UP AGAIN)"
@@ -497,6 +369,11 @@ Public Class ServerConnection
             Dim ownIp As String = GetOwnIPv4()
             If ownIp <> "" Then txtserver.Text = ownIp
 
+            If Not IsLocalMySqlRunning() Then
+                SetStatus("This device is the server, but MySQL is not running. Start MySQL in XAMPP.", errColor)
+                Return
+            End If
+
             Dim pin As String = adminPin
             Dim info As PairInfo = Await Task.Run(Function() ReadPairing("127.0.0.1", pin))
 
@@ -504,7 +381,8 @@ Public Class ServerConnection
                 FillFields(txtserver.Text, info)
                 SetStatus("✔ This device is the SERVER. Click SAVE AND CONNECT.", okColor)
             Else
-                SetStatus("This device is the server. Start MySQL in XAMPP, or click SET UP again.", errColor)
+                LogChange("Server account could not be read: " & lastPairMessage)
+                SetStatus("This device is the server. Click SET UP AGAIN to make a new database account.", errColor)
             End If
             Return
         End If
@@ -532,6 +410,7 @@ Public Class ServerConnection
         btntest.Enabled = enable
         btnconnect.Enabled = enable
         btnsetup.Enabled = enable AndAlso Not isClient
+        btnrequest.Enabled = enable AndAlso isClient AndAlso Not IsServerDevice()
         txtserver.Enabled = enable
         Cursor = If(busy, Cursors.WaitCursor, Cursors.Default)
     End Sub
@@ -542,32 +421,6 @@ Public Class ServerConnection
             Return False
         End If
         Return True
-    End Function
-
-    Private Function GetOwnIPv4() As String
-        Try
-
-            For Each nic As NetworkInterface In NetworkInterface.GetAllNetworkInterfaces()
-                If nic.OperationalStatus <> OperationalStatus.Up Then Continue For
-
-                Dim props As IPInterfaceProperties = nic.GetIPProperties()
-                Dim hasGateway As Boolean = props.GatewayAddresses.Any(
-                    Function(g) g.Address.AddressFamily = Sockets.AddressFamily.InterNetwork AndAlso Not g.Address.Equals(IPAddress.Any))
-                If Not hasGateway Then Continue For
-
-                For Each a As UnicastIPAddressInformation In props.UnicastAddresses
-                    If a.Address.AddressFamily = Sockets.AddressFamily.InterNetwork Then Return a.Address.ToString()
-                Next
-            Next
-
-            Dim s As String = GlobalVarsModule.GetLocalIPAddress()
-            Dim ip As IPAddress = Nothing
-            If IPAddress.TryParse(If(s, "").Trim(), ip) AndAlso ip.AddressFamily = Sockets.AddressFamily.InterNetwork Then
-                Return ip.ToString()
-            End If
-        Catch
-        End Try
-        Return ""
     End Function
 
     Private Function BuildConnString(server As String, user As String, pass As String, db As String) As String
@@ -596,34 +449,6 @@ Public Class ServerConnection
         Return "Cannot connect to the server. Make sure the server computer is turned on, on the same network, and the IP address is correct."
     End Function
 
-    Private Function GetMySqlErrorNumber(ex As Exception) As Integer
-        Dim cur As Exception = ex
-        While cur IsNot Nothing
-            Dim m As MySqlException = TryCast(cur, MySqlException)
-            If m IsNot Nothing AndAlso m.Number <> 0 Then Return m.Number
-
-            If cur.Message IsNot Nothing AndAlso cur.Message.IndexOf("Access denied", StringComparison.OrdinalIgnoreCase) >= 0 Then
-                Return 1045
-            End If
-
-            cur = cur.InnerException
-        End While
-        Return 0
-    End Function
-
-    Private Function IsLocalMySqlRunning() As Boolean
-        Try
-            Using c As New Sockets.TcpClient()
-                Dim r As IAsyncResult = c.BeginConnect("127.0.0.1", MYSQL_PORT, Nothing, Nothing)
-                Dim ok As Boolean = r.AsyncWaitHandle.WaitOne(500)
-                If ok Then c.EndConnect(r)
-                Return ok AndAlso c.Connected
-            End Using
-        Catch
-            Return False
-        End Try
-    End Function
-
     Private Function TryConnect(server As String, user As String, pass As String, db As String) As String
         Try
             Using con As New MySqlConnection(BuildConnString(server, user, pass, db))
@@ -632,19 +457,6 @@ Public Class ServerConnection
             Return ""
         Catch ex As Exception
             Return FriendlyError(ex)
-        End Try
-    End Function
-
-    Private Async Function IsPortOpenAsync(host As String, port As Integer, timeoutMs As Integer) As Task(Of Boolean)
-        Try
-            Using client As New Sockets.TcpClient()
-                Using cts As New Threading.CancellationTokenSource(timeoutMs)
-                    Await client.ConnectAsync(host, port, cts.Token)
-                    Return True
-                End Using
-            End Using
-        Catch
-            Return False
         End Try
     End Function
 
@@ -708,6 +520,32 @@ Public Class ServerConnection
         End If
     End Sub
 
+
+    Private Function IsThisComputer(server As String) As Boolean
+        Return server = "127.0.0.1" OrElse
+               String.Equals(server, "localhost", StringComparison.OrdinalIgnoreCase) OrElse
+               server = GetOwnIPv4()
+    End Function
+
+    Private Sub OfferServerRepair(errMsg As String)
+        If Not IsLocalMySqlRunning() Then
+            Dim notRunning As String = "This PC is the SERVER, but MySQL is not running. Open XAMPP and start MySQL."
+            SetStatus("✘ " & notRunning, errColor)
+            MessageBox.Show(Me, notRunning, "This PC Is The Server", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        SetStatus("✘ This PC is the server. Click SET UP AGAIN to repair the database account.", errColor)
+
+        Dim ask As DialogResult = MessageBox.Show(Me,
+            "This PC is the SERVER, but it could not connect to its own database." & vbCrLf & vbCrLf &
+            errMsg & vbCrLf & vbCrLf &
+            "Set up the server again now?",
+            "This PC Is The Server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning)
+
+        If ask = DialogResult.Yes Then btnsetup.PerformClick()
+    End Sub
+
     Private Async Sub btntest_Click(sender As Object, e As EventArgs) Handles btntest.Click
         If Not HasServerAddress() Then Return
 
@@ -716,6 +554,9 @@ Public Class ServerConnection
         Dim password As String = txtpassword.Text.Trim()
         Dim database As String = txtdatabase.Text.Trim()
 
+        Dim isSelfServer As Boolean = IsServerDevice() AndAlso IsThisComputer(server)
+        If isSelfServer Then server = "127.0.0.1"
+
         SetBusy(True)
         SetStatus("Testing connection...", infoColor)
 
@@ -723,8 +564,13 @@ Public Class ServerConnection
 
         SetBusy(False)
 
-        If errMsg = "" Then
+        If errMsg = "" AndAlso isSelfServer Then
+            SetStatus("✔ Connected! This PC is the SERVER. Click SAVE AND CONNECT.", okColor)
+            MessageBox.Show(Me, "Connected successfully. This PC is the SERVER.", "This PC Is The Server", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        ElseIf errMsg = "" Then
             SetStatus("✔ Connected! You can now click SAVE AND CONNECT.", okColor)
+        ElseIf isSelfServer Then
+            OfferServerRepair(errMsg)
         Else
             SetStatus("✘ " & errMsg, errColor)
         End If
@@ -738,12 +584,20 @@ Public Class ServerConnection
         Dim password As String = txtpassword.Text.Trim()
         Dim database As String = txtdatabase.Text.Trim()
 
+        Dim isSelfServer As Boolean = IsServerDevice() AndAlso IsThisComputer(server)
+        If isSelfServer Then server = "127.0.0.1"
+
         SetBusy(True)
         SetStatus("Connecting...", infoColor)
 
         Dim errMsg As String = Await Task.Run(Function() TryConnect(server, username, password, database))
 
         SetBusy(False)
+
+        If errMsg <> "" AndAlso isSelfServer Then
+            OfferServerRepair(errMsg)
+            Return
+        End If
 
         If errMsg <> "" Then
             SetStatus("✘ " & errMsg, errColor)
@@ -763,7 +617,10 @@ Public Class ServerConnection
 
         SetStatus("✔ Connected!", okColor)
 
-        MessageBox.Show("Connected successfully! The settings were saved.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Dim successText As String = "Connected successfully! The settings were saved."
+        If isSelfServer Then successText &= vbCrLf & vbCrLf & "This PC is the SERVER."
+
+        MessageBox.Show(successText, "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
         UpdateIPInDatabase(GlobalVarsModule.connectionString)
 
@@ -778,7 +635,7 @@ Public Class ServerConnection
     Private Async Sub btnsetup_Click(sender As Object, e As EventArgs) Handles btnsetup.Click
         Dim ask As DialogResult = MessageBox.Show(
             "Use this ONLY on the server computer (the one running MySQL / XAMPP)." & vbCrLf & vbCrLf &
-            "It will generate the system's database username and password so other computers on the network can connect." & vbCrLf & vbCrLf &
+            "It will generate a NEW database username and password. Other computers must click FIND SERVER again after this." & vbCrLf & vbCrLf &
             "Continue?",
             "Set Up Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
         If ask <> DialogResult.Yes Then Return
@@ -849,13 +706,14 @@ Public Class ServerConnection
 
         SetBusy(False)
 
-        If errMsg <> "" Then
-            SetStatus("✘ " & errMsg, errColor)
-            Return
+        If errMsg = "" AndAlso info Is Nothing Then
+            errMsg = "Setup finished but the account could not be read: " & lastPairMessage
         End If
 
-        If info Is Nothing Then
-            SetStatus("✘ Setup finished but the account could not be read. Restart MySQL and try again.", errColor)
+        If errMsg <> "" Then
+            LogChange("Server setup failed: " & errMsg)
+            SetStatus("✘ Setup failed. " & errMsg, errColor)
+            MessageBox.Show(Me, errMsg, "Setup Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
             Return
         End If
 
@@ -871,90 +729,154 @@ Public Class ServerConnection
 
         LogChange($"Server database account set up (User={info.User}, Database={db}, Allowed={hostPattern})")
 
+
+        My.Settings.Server = "127.0.0.1"
+        My.Settings.Username = info.User
+        My.Settings.Password = info.Password
+        My.Settings.Database = info.Database
+        My.Settings.Save()
+        GlobalVarsModule.RefreshConnectionString()
+
         SetStatus("✔ This device is now the SERVER. Click SAVE AND CONNECT.", okColor)
+        MessageBox.Show(Me, $"Setup complete. New database username: {info.User}" & vbCrLf & vbCrLf &
+                        "This PC is the SERVER. Click SAVE AND CONNECT.", "Setup Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
 
-    Private Function EscapeSql(value As String) As String
-        Return value.Replace("\", "\\").Replace("'", "''")
-    End Function
 
-    Private Sub ExecSql(con As MySqlConnection, sql As String)
-        Using cmd As New MySqlCommand(sql, con)
-            cmd.ExecuteNonQuery()
-        End Using
-    End Sub
+    Private Async Sub btnrequest_Click(sender As Object, e As EventArgs) Handles btnrequest.Click
+        If transferWaiting Then
+            transferCancel = True
+            Return
+        End If
 
-    Private Sub CreateAccount(con As MySqlConnection, user As String, pass As String, host As String, grant As String)
-        Dim acct As String = $"'{EscapeSql(user)}'@'{EscapeSql(host)}'"
-        ExecSql(con, $"CREATE USER IF NOT EXISTS {acct} IDENTIFIED BY '{EscapeSql(pass)}'")
-        ExecSql(con, $"ALTER USER {acct} IDENTIFIED BY '{EscapeSql(pass)}'")
-        ExecSql(con, $"GRANT {grant} TO {acct}")
-    End Sub
+        If Not isClient OrElse pairedInfo Is Nothing Then Return
 
-    Private Function SetupServerAccount(rootPwd As String, pin As String, db As String, hostPattern As String) As String
+        If Not IsLocalMySqlRunning() Then
+            SetStatus("✘ Open XAMPP on this computer and start MySQL first.", errColor)
+            Return
+        End If
+
+        Dim ownIp As String = GetOwnIPv4()
+        If ownIp = "" Then
+            SetStatus("✘ Cannot detect this computer's network. Please connect to the network first.", errColor)
+            Return
+        End If
+
+        Dim ask As DialogResult = MessageBox.Show(
+            "Send a request to move the server to THIS computer?" & vbCrLf & vbCrLf &
+            "The system must be open on the server computer so it can accept the request.",
+            "Request To Be Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+        If ask <> DialogResult.Yes Then Return
+
+        Dim rootPwd As String = AskSecret("MySQL Administrator",
+                                          "Enter the MySQL root password of THIS computer." & vbCrLf &
+                                          "Leave it blank if you never set one (XAMPP default).")
+        If rootPwd Is Nothing Then Return
+
+        SetBusy(True)
+        SetStatus("Sending request...", infoColor)
+
         Try
-            Dim b As New MySqlConnectionStringBuilder() With {
-                .Server = "127.0.0.1",
-                .UserID = "root",
-                .Password = rootPwd,
-                .ConnectionTimeout = CUInt(5)
-            }
+            Dim rootError As String = Await Task.Run(Function() CheckLocalRoot(rootPwd))
+            If rootError <> "" Then
+                SetStatus("✘ " & rootError, errColor)
+                Return
+            End If
 
-            Using con As New MySqlConnection(b.ConnectionString)
-                con.Open()
+            Dim info As PairInfo = pairedInfo
+            Dim id As Integer = Await Task.Run(Function() CreateRequest(info.Host, info.User, info.Password, info.Database, ownIp))
 
-                ExecSql(con, $"CREATE DATABASE IF NOT EXISTS `{PAIR_DB}`")
-                ExecSql(con, $"CREATE TABLE IF NOT EXISTS `{PAIR_DB}`.app_account (" &
-                             "id INT PRIMARY KEY, username VARCHAR(32) NOT NULL, " &
-                             "password VARCHAR(64) NOT NULL, db_name VARCHAR(64) NOT NULL)")
+            transferWaiting = True
+            transferCancel = False
+            transferCanCancel = True
+            btnrequest.Enabled = True
+            btnrequest.Text = "CANCEL REQUEST"
+            Cursor = Cursors.Default
+            SetStatus("Waiting for the server computer to accept...", infoColor)
 
-                Dim appUser As String = ""
-                Dim appPass As String = ""
-                Using cmd As New MySqlCommand($"SELECT username, password FROM `{PAIR_DB}`.app_account WHERE id = 1", con)
-                    Using r As MySqlDataReader = cmd.ExecuteReader()
-                        If r.Read() Then
-                            appUser = r.GetString(0)
-                            appPass = r.GetString(1)
-                        End If
-                    End Using
-                End Using
+            Dim deadline As DateTime = DateTime.Now.AddMinutes(10)
 
-                If appUser = "" Then
-                    appUser = "mda_" & RandomText(8)
-                    appPass = RandomText(20)
+            Do
+                Await Task.Delay(3000)
+
+                If transferCanCancel AndAlso (transferCancel OrElse DateTime.Now > deadline) Then
+                    If Await Task.Run(Function() CancelRequest(info.Host, info.User, info.Password, info.Database, id)) Then
+                        SetStatus(If(transferCancel, "Request cancelled.", "✘ The server computer did not answer."), errColor)
+                        Return
+                    End If
+                    transferCancel = False
                 End If
 
-                For Each host As String In New String() {"localhost", hostPattern}
-                    CreateAccount(con, appUser, appPass, host, $"ALL PRIVILEGES ON `{db}`.*")
-                    CreateAccount(con, PAIR_USER, PairPassword(pin), host, $"SELECT ON `{PAIR_DB}`.*")
-                Next
+                Dim state As String = Await Task.Run(Function() ReadStatus(info.Host, info.User, info.Password, info.Database, id))
+                If state = "" Then
+                    If DateTime.Now > deadline.AddMinutes(10) Then
+                        SetStatus("✘ Lost connection to the server computer.", errColor)
+                        Return
+                    End If
+                    Continue Do
+                End If
 
-                ExecSql(con, $"REPLACE INTO `{PAIR_DB}`.app_account (id, username, password, db_name) " &
-                             $"VALUES (1, '{EscapeSql(appUser)}', '{EscapeSql(appPass)}', '{EscapeSql(db)}')")
+                Dim parts() As String = state.Split(New Char() {"|"c}, 2)
 
-                ExecSql(con, "FLUSH PRIVILEGES")
+                Select Case parts(0)
+                    Case "PREPARING"
+                        transferCanCancel = False
+                        btnrequest.Enabled = False
+                        SetStatus("Accepted! The server is preparing the database...", okColor)
 
-                Try
-                    ExecSql(con, "FLUSH HOSTS")
-                Catch
-                End Try
-            End Using
+                    Case "READY"
+                        transferCanCancel = False
+                        btnrequest.Enabled = False
+                        Cursor = Cursors.WaitCursor
+                        SetStatus("Copying the database to this computer... do not close.", infoColor)
+                        lblstatus.Refresh()
 
-            Return ""
+                        Dim pin As String = adminPin
+                        Dim errMsg As String = Await Task.Run(Function() ReceiveServer(info.Host, info.User, info.Password, info.Database, id, rootPwd, pin, ownIp))
+
+                        If errMsg <> "" Then
+                            SetStatus("✘ " & errMsg, errColor)
+                            MessageBox.Show(errMsg, "Transfer Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                            Return
+                        End If
+
+                        My.Settings.Server = "127.0.0.1"
+                        My.Settings.Username = info.User
+                        My.Settings.Password = info.Password
+                        My.Settings.Database = info.Database
+                        My.Settings.Save()
+                        GlobalVarsModule.RefreshConnectionString()
+
+                        transferWaiting = False
+                        SetStatus("✔ This computer is now the SERVER.", okColor)
+                        MessageBox.Show("This computer is now the SERVER. The system will restart.", "Transfer Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                        Application.Restart()
+                        Return
+
+                    Case "REJECTED", "FAILED", "CANCELLED"
+                        Dim reason As String = If(parts.Length > 1 AndAlso parts(1) <> "", parts(1), "The request was cancelled.")
+                        SetStatus("✘ " & reason, errColor)
+                        MessageBox.Show(reason, "Request Not Completed", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        Return
+                End Select
+            Loop
+
         Catch ex As Exception
-            Debug.WriteLine("Setup error: " & ex.Message)
-
-            If GetMySqlErrorNumber(ex) = 1045 Then
-                Return "The MySQL root password is not correct."
-            End If
-
-            If Not IsLocalMySqlRunning() Then
-                Return "MySQL is not running on this computer. Open XAMPP and start MySQL first."
-            End If
-
-            Return "Could not set up the server: " & ex.Message
+            SetStatus("✘ " & ex.Message, errColor)
+        Finally
+            transferWaiting = False
+            btnrequest.Text = REQUEST_TEXT
+            SetBusy(False)
         End Try
-    End Function
+    End Sub
+
+    Private Sub ServerConnection_FormClosing(sender As Object, e As FormClosingEventArgs) Handles MyBase.FormClosing
+        If transferWaiting AndAlso e.CloseReason = CloseReason.UserClosing Then
+            e.Cancel = True
+            MessageBox.Show("A server transfer is in progress. Click CANCEL REQUEST or wait for it to finish.",
+                            "Please Wait", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        End If
+    End Sub
 
     Private Sub btncancel_Click(sender As Object, e As EventArgs) Handles btncancel.Click
         Me.Close()

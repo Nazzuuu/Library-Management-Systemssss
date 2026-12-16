@@ -10,6 +10,7 @@ Public Class Supplier
     Private oldAddressName As String = ""
     Private oldContactName As String = ""
 
+    Private pager As GridPager
     Private Sub Supplier_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -20,6 +21,9 @@ Public Class Supplier
 
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)
+
+        pager = New GridPager(DataGridView1, 10)
+
     End Sub
 
     Private Sub LoadSupplierData()

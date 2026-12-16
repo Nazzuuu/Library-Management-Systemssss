@@ -12,6 +12,8 @@ Public Class Users
     Private isBackspacing As Boolean = False
 
 
+    Private pager As GridPager
+
     Private isEditMode As Boolean = False
     Private editUserID As Integer = 0
     Private oldEmail As String = ""
@@ -79,6 +81,8 @@ Public Class Users
 
         addOriginalLocation = btnadd.Location
         clearOriginalLocation = btnclear.Location
+
+        pager = New GridPager(DataGridView1, 10)
 
         DisablePaste_AllTextBoxes()
         'GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)

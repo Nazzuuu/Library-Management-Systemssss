@@ -5,6 +5,8 @@ Public Class Grade
     Private isEditMode As Boolean = False
     Private oldGradeName As String = ""
 
+    Private pager As GridPager
+
     Private Sub Grade_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -19,6 +21,7 @@ Public Class Grade
         End Try
 
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
     Public Sub refreshGrade()

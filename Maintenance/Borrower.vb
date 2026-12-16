@@ -33,6 +33,7 @@ Public Class Borrower
     Private ReadOnly STRAND_CB_POS As Point = New Point(942, 285)
     Private ReadOnly STRAND_LBL_POS As Point = New Point(942, 266)
 
+    Private pager As GridPager
 
     Private Function NormalizeDept(ByVal d As String) As String
         If String.IsNullOrWhiteSpace(d) Then Return ""
@@ -141,6 +142,7 @@ Public Class Borrower
         DisablePaste_AllTextBoxes()
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
     Private Sub ImportData(importDt As DataTable)
@@ -188,7 +190,7 @@ Public Class Borrower
 
     Private Sub btnexport_Click(sender As Object, e As EventArgs) Handles btnexport.Click
         Try
-            ' ===== UPDATED: ipapakita muna ang Import Guide (format ng Excel na kailangang sundin) bago lumabas ang file dialog.
+
             Using guide As New ImportGuide()
                 If guide.ShowDialog() <> DialogResult.OK Then
                     Return
@@ -1917,7 +1919,7 @@ Public Class Borrower
 
         Dim selectedDept As String = cbdepartment.GetItemText(cbdepartment.SelectedItem)
 
-        ' Strand -> Section cascade ay para lang sa SHS
+
         If Not IsSHS(selectedDept) Then Return
 
         If cbstrand.SelectedIndex = -1 OrElse cbgrade.SelectedIndex = -1 Then
@@ -2012,8 +2014,7 @@ Public Class Borrower
             Dim adap As New MySqlDataAdapter(com)
             adap.Fill(dt)
 
-            ' Fallback: kung walang naka-tag na strand sa section_tbl,
-            ' ilabas na lang lahat ng section ng dept + grade para hindi dead-end.
+
             If dt.Rows.Count = 0 Then
 
                 Dim dt2 As New DataTable

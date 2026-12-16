@@ -10,6 +10,7 @@ Public Class PenaltyStudents
     Private _borrowerDepartment As String = ""
     Private txtbooklist As TextBox
     Private txtstatuslist As TextBox
+    Private pager As GridPager
 
     Private Sub PenaltyStudents_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         SetupBookList()
@@ -17,6 +18,7 @@ Public Class PenaltyStudents
         InitializeRemarksAndSort()
         RefreshPenaltyData()
         clear_details_only()
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
 

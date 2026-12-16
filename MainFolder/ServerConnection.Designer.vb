@@ -40,6 +40,7 @@ Partial Class ServerConnection
         btnconnect = New Button()
         btncancel = New Button()
         btnsetup = New Button()
+        btnrequest = New Button()
         chkedit = New CheckBox()
         pnladvanced = New Panel()
         Label2 = New Label()
@@ -186,15 +187,29 @@ Partial Class ServerConnection
         btnsetup.Text = "SET UP THIS COMPUTER AS SERVER"
         btnsetup.UseVisualStyleBackColor = False
         ' 
+        ' btnrequest
+        ' 
+        btnrequest.BackColor = Color.White
+        btnrequest.FlatAppearance.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        btnrequest.FlatStyle = FlatStyle.Flat
+        btnrequest.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        btnrequest.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
+        btnrequest.Location = New Point(30, 290)
+        btnrequest.Name = "btnrequest"
+        btnrequest.Size = New Size(425, 40)
+        btnrequest.TabIndex = 6
+        btnrequest.Text = "REQUEST TO MAKE THIS PC THE SERVER"
+        btnrequest.UseVisualStyleBackColor = False
+        ' 
         ' chkedit
         ' 
         chkedit.AutoSize = True
         chkedit.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         chkedit.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        chkedit.Location = New Point(30, 294)
+        chkedit.Location = New Point(30, 340)
         chkedit.Name = "chkedit"
         chkedit.Size = New Size(262, 20)
-        chkedit.TabIndex = 6
+        chkedit.TabIndex = 7
         chkedit.Text = "Advanced settings (administrator)"
         chkedit.UseVisualStyleBackColor = True
         ' 
@@ -207,10 +222,10 @@ Partial Class ServerConnection
         pnladvanced.Controls.Add(txtpassword)
         pnladvanced.Controls.Add(Label2)
         pnladvanced.Controls.Add(txtusername)
-        pnladvanced.Location = New Point(0, 322)
+        pnladvanced.Location = New Point(0, 368)
         pnladvanced.Name = "pnladvanced"
         pnladvanced.Size = New Size(485, 130)
-        pnladvanced.TabIndex = 7
+        pnladvanced.TabIndex = 8
         pnladvanced.Visible = False
         ' 
         ' Label2
@@ -332,10 +347,11 @@ Partial Class ServerConnection
         ' 
         AutoScaleDimensions = New SizeF(7.0F, 15.0F)
         AutoScaleMode = AutoScaleMode.Font
-        ClientSize = New Size(485, 326)
+        ClientSize = New Size(485, 372)
         Controls.Add(pnladvanced)
         Controls.Add(chkedit)
         Controls.Add(btnsetup)
+        Controls.Add(btnrequest)
         Controls.Add(btncancel)
         Controls.Add(btnconnect)
         Controls.Add(btntest)
@@ -370,6 +386,7 @@ Partial Class ServerConnection
     Friend WithEvents btnconnect As Button
     Friend WithEvents btncancel As Button
     Friend WithEvents btnsetup As Button
+    Friend WithEvents btnrequest As Button
     Friend WithEvents chkedit As CheckBox
     Friend WithEvents pnladvanced As Panel
     Friend WithEvents Label2 As Label

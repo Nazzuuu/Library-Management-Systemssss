@@ -83,17 +83,17 @@ Partial Class PenaltyStudents
         txttransaction.DisabledState.ForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txttransaction.DisabledState.PlaceholderForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txttransaction.FocusedState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txttransaction.Font = New Font("Microsoft Sans Serif", 9F)
+        txttransaction.Font = New Font("Microsoft Sans Serif", 9.75F)
         txttransaction.ForeColor = Color.Black
         txttransaction.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txttransaction.Location = New Point(12, 34)
+        txttransaction.Location = New Point(24, 34)
         txttransaction.Margin = New Padding(3, 4, 3, 4)
         txttransaction.MaxLength = 12
         txttransaction.Name = "txttransaction"
         txttransaction.PlaceholderText = ""
         txttransaction.SelectedText = ""
         txttransaction.ShadowDecoration.CustomizableEdges = CustomizableEdges12
-        txttransaction.Size = New Size(237, 34)
+        txttransaction.Size = New Size(300, 34)
         txttransaction.TabIndex = 111
         txttransaction.TextAlign = HorizontalAlignment.Center
         ' 
@@ -110,19 +110,20 @@ Partial Class PenaltyStudents
         btnpenalize.FillColor = Color.Empty
         btnpenalize.Font = New Font("Tahoma", 11.25F, FontStyle.Bold)
         btnpenalize.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        btnpenalize.Location = New Point(18, 355)
+        btnpenalize.Location = New Point(18, 418)
         btnpenalize.Name = "btnpenalize"
         btnpenalize.ShadowDecoration.CustomizableEdges = CustomizableEdges14
-        btnpenalize.Size = New Size(152, 27)
+        btnpenalize.Size = New Size(170, 34)
         btnpenalize.TabIndex = 110
         btnpenalize.Text = "PENALIZE"
         ' 
         ' PictureBox1
         ' 
+        PictureBox1.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         PictureBox1.BackColor = Color.White
         PictureBox1.BackgroundImage = My.Resources.Resources.magnifier
         PictureBox1.BackgroundImageLayout = ImageLayout.Stretch
-        PictureBox1.Location = New Point(662, 34)
+        PictureBox1.Location = New Point(1282, 42)
         PictureBox1.Name = "PictureBox1"
         PictureBox1.Size = New Size(20, 18)
         PictureBox1.TabIndex = 113
@@ -130,6 +131,7 @@ Partial Class PenaltyStudents
         ' 
         ' txtsearch
         ' 
+        txtsearch.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         txtsearch.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtsearch.BorderRadius = 9
         txtsearch.CustomizableEdges = CustomizableEdges15
@@ -139,16 +141,16 @@ Partial Class PenaltyStudents
         txtsearch.DisabledState.ForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtsearch.DisabledState.PlaceholderForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtsearch.FocusedState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtsearch.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
+        txtsearch.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
         txtsearch.ForeColor = Color.Black
         txtsearch.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtsearch.Location = New Point(362, 28)
+        txtsearch.Location = New Point(470, 34)
         txtsearch.Margin = New Padding(4)
         txtsearch.Name = "txtsearch"
         txtsearch.PlaceholderText = "Search Borrower"
         txtsearch.SelectedText = ""
         txtsearch.ShadowDecoration.CustomizableEdges = CustomizableEdges16
-        txtsearch.Size = New Size(329, 30)
+        txtsearch.Size = New Size(844, 34)
         txtsearch.TabIndex = 114
         ' 
         ' DataGridView1
@@ -157,6 +159,7 @@ Partial Class PenaltyStudents
         DataGridView1.AllowUserToDeleteRows = False
         DataGridView1.AllowUserToResizeColumns = False
         DataGridView1.AllowUserToResizeRows = False
+        DataGridView1.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
         DataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells
         DataGridView1.BackgroundColor = SystemColors.Control
         DataGridView1.CellBorderStyle = DataGridViewCellBorderStyle.SunkenHorizontal
@@ -172,19 +175,19 @@ Partial Class PenaltyStudents
         DataGridView1.Cursor = Cursors.Hand
         DataGridViewCellStyle6.Alignment = DataGridViewContentAlignment.TopCenter
         DataGridViewCellStyle6.BackColor = SystemColors.Window
-        DataGridViewCellStyle6.Font = New Font("Segoe UI", 9F)
+        DataGridViewCellStyle6.Font = New Font("Segoe UI", 9.0F)
         DataGridViewCellStyle6.ForeColor = Color.White
         DataGridViewCellStyle6.SelectionBackColor = SystemColors.Highlight
         DataGridViewCellStyle6.SelectionForeColor = SystemColors.HighlightText
         DataGridViewCellStyle6.WrapMode = DataGridViewTriState.False
         DataGridView1.DefaultCellStyle = DataGridViewCellStyle6
-        DataGridView1.Location = New Point(25, 14)
+        DataGridView1.Location = New Point(16, 14)
         DataGridView1.MultiSelect = False
         DataGridView1.Name = "DataGridView1"
         DataGridView1.ReadOnly = True
         DataGridViewCellStyle7.Alignment = DataGridViewContentAlignment.TopCenter
         DataGridViewCellStyle7.BackColor = SystemColors.Control
-        DataGridViewCellStyle7.Font = New Font("Segoe UI", 9F)
+        DataGridViewCellStyle7.Font = New Font("Segoe UI", 9.0F)
         DataGridViewCellStyle7.ForeColor = SystemColors.WindowText
         DataGridViewCellStyle7.SelectionBackColor = SystemColors.Highlight
         DataGridViewCellStyle7.SelectionForeColor = SystemColors.HighlightText
@@ -193,11 +196,11 @@ Partial Class PenaltyStudents
         DataGridView1.RowHeadersVisible = False
         DataGridView1.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing
         DataGridViewCellStyle8.Alignment = DataGridViewContentAlignment.TopCenter
-        DataGridViewCellStyle8.Font = New Font("Tahoma", 9F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
+        DataGridViewCellStyle8.Font = New Font("Tahoma", 9.0F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
         DataGridViewCellStyle8.ForeColor = Color.Black
         DataGridView1.RowsDefaultCellStyle = DataGridViewCellStyle8
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
-        DataGridView1.Size = New Size(505, 381)
+        DataGridView1.Size = New Size(810, 450)
         DataGridView1.TabIndex = 115
         ' 
         ' Guna2Elipse1
@@ -207,15 +210,16 @@ Partial Class PenaltyStudents
         ' 
         ' Guna2GradientPanel1
         ' 
+        Guna2GradientPanel1.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
         Guna2GradientPanel1.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Guna2GradientPanel1.BorderRadius = 9
         Guna2GradientPanel1.BorderThickness = 2
         Guna2GradientPanel1.Controls.Add(DataGridView1)
         Guna2GradientPanel1.CustomizableEdges = CustomizableEdges17
-        Guna2GradientPanel1.Location = New Point(360, 69)
+        Guna2GradientPanel1.Location = New Point(470, 80)
         Guna2GradientPanel1.Name = "Guna2GradientPanel1"
         Guna2GradientPanel1.ShadowDecoration.CustomizableEdges = CustomizableEdges18
-        Guna2GradientPanel1.Size = New Size(553, 411)
+        Guna2GradientPanel1.Size = New Size(844, 484)
         Guna2GradientPanel1.TabIndex = 116
         ' 
         ' Label2
@@ -223,7 +227,7 @@ Partial Class PenaltyStudents
         Label2.AutoSize = True
         Label2.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label2.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label2.Location = New Point(12, 14)
+        Label2.Location = New Point(24, 12)
         Label2.Name = "Label2"
         Label2.Size = New Size(141, 16)
         Label2.TabIndex = 112
@@ -253,9 +257,9 @@ Partial Class PenaltyStudents
         GroupBox1.Controls.Add(Label4)
         GroupBox1.Controls.Add(Label3)
         GroupBox1.Font = New Font("Segoe UI Emoji", 9.75F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
-        GroupBox1.Location = New Point(12, 80)
+        GroupBox1.Location = New Point(24, 80)
         GroupBox1.Name = "GroupBox1"
-        GroupBox1.Size = New Size(329, 400)
+        GroupBox1.Size = New Size(420, 484)
         GroupBox1.TabIndex = 131
         GroupBox1.TabStop = False
         GroupBox1.Text = "Borrower Information"
@@ -265,7 +269,7 @@ Partial Class PenaltyStudents
         LinkLabel1.AutoSize = True
         LinkLabel1.Font = New Font("Tahoma", 9.75F, FontStyle.Bold)
         LinkLabel1.LinkColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        LinkLabel1.Location = New Point(223, 327)
+        LinkLabel1.Location = New Point(300, 428)
         LinkLabel1.Name = "LinkLabel1"
         LinkLabel1.Size = New Size(69, 16)
         LinkLabel1.TabIndex = 149
@@ -277,7 +281,7 @@ Partial Class PenaltyStudents
         lblstatusus.AutoSize = True
         lblstatusus.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lblstatusus.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblstatusus.Location = New Point(135, 134)
+        lblstatusus.Location = New Point(140, 158)
         lblstatusus.Name = "lblstatusus"
         lblstatusus.Size = New Size(19, 16)
         lblstatusus.TabIndex = 148
@@ -288,7 +292,7 @@ Partial Class PenaltyStudents
         Label11.AutoSize = True
         Label11.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label11.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label11.Location = New Point(17, 134)
+        Label11.Location = New Point(18, 158)
         Label11.Name = "Label11"
         Label11.Size = New Size(111, 16)
         Label11.TabIndex = 147
@@ -299,7 +303,7 @@ Partial Class PenaltyStudents
         chknewfee.AutoSize = True
         chknewfee.Font = New Font("Tahoma", 9.75F, FontStyle.Bold)
         chknewfee.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        chknewfee.Location = New Point(129, 271)
+        chknewfee.Location = New Point(150, 316)
         chknewfee.Name = "chknewfee"
         chknewfee.Size = New Size(79, 20)
         chknewfee.TabIndex = 146
@@ -318,17 +322,17 @@ Partial Class PenaltyStudents
         txtfee.DisabledState.PlaceholderForeColor = Color.FromArgb(CByte(138), CByte(138), CByte(138))
         txtfee.Enabled = False
         txtfee.FocusedState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtfee.Font = New Font("Microsoft Sans Serif", 9F)
+        txtfee.Font = New Font("Microsoft Sans Serif", 9.75F)
         txtfee.ForeColor = Color.Black
         txtfee.HoverState.BorderColor = Color.FromArgb(CByte(94), CByte(148), CByte(255))
-        txtfee.Location = New Point(17, 266)
+        txtfee.Location = New Point(18, 310)
         txtfee.Margin = New Padding(3, 4, 3, 4)
         txtfee.MaxLength = 2
         txtfee.Name = "txtfee"
         txtfee.PlaceholderText = ""
         txtfee.SelectedText = ""
         txtfee.ShadowDecoration.CustomizableEdges = CustomizableEdges20
-        txtfee.Size = New Size(106, 28)
+        txtfee.Size = New Size(120, 32)
         txtfee.TabIndex = 132
         txtfee.TextAlign = HorizontalAlignment.Center
         ' 
@@ -337,7 +341,7 @@ Partial Class PenaltyStudents
         Label10.AutoSize = True
         Label10.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label10.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label10.Location = New Point(18, 246)
+        Label10.Location = New Point(18, 290)
         Label10.Name = "Label10"
         Label10.Size = New Size(34, 16)
         Label10.TabIndex = 145
@@ -348,7 +352,7 @@ Partial Class PenaltyStudents
         Label8.AutoSize = True
         Label8.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label8.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label8.Location = New Point(18, 299)
+        Label8.Location = New Point(18, 354)
         Label8.Name = "Label8"
         Label8.Size = New Size(68, 16)
         Label8.TabIndex = 144
@@ -357,9 +361,9 @@ Partial Class PenaltyStudents
         ' cbremarks
         ' 
         cbremarks.FormattingEnabled = True
-        cbremarks.Location = New Point(18, 318)
+        cbremarks.Location = New Point(18, 376)
         cbremarks.Name = "cbremarks"
-        cbremarks.Size = New Size(152, 25)
+        cbremarks.Size = New Size(170, 25)
         cbremarks.TabIndex = 143
         ' 
         ' lblborrowedbooks
@@ -367,7 +371,7 @@ Partial Class PenaltyStudents
         lblborrowedbooks.AutoSize = True
         lblborrowedbooks.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lblborrowedbooks.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblborrowedbooks.Location = New Point(135, 195)
+        lblborrowedbooks.Location = New Point(145, 226)
         lblborrowedbooks.Name = "lblborrowedbooks"
         lblborrowedbooks.Size = New Size(19, 16)
         lblborrowedbooks.TabIndex = 142
@@ -378,7 +382,7 @@ Partial Class PenaltyStudents
         lblbookcounts.AutoSize = True
         lblbookcounts.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lblbookcounts.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblbookcounts.Location = New Point(176, 111)
+        lblbookcounts.Location = New Point(185, 126)
         lblbookcounts.Name = "lblbookcounts"
         lblbookcounts.Size = New Size(19, 16)
         lblbookcounts.TabIndex = 141
@@ -389,7 +393,7 @@ Partial Class PenaltyStudents
         lblbookstatus.AutoSize = True
         lblbookstatus.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lblbookstatus.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblbookstatus.Location = New Point(114, 159)
+        lblbookstatus.Location = New Point(120, 190)
         lblbookstatus.Name = "lblbookstatus"
         lblbookstatus.Size = New Size(19, 16)
         lblbookstatus.TabIndex = 140
@@ -400,7 +404,7 @@ Partial Class PenaltyStudents
         lblduedate.AutoSize = True
         lblduedate.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lblduedate.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblduedate.Location = New Point(113, 86)
+        lblduedate.Location = New Point(120, 94)
         lblduedate.Name = "lblduedate"
         lblduedate.Size = New Size(19, 16)
         lblduedate.TabIndex = 139
@@ -411,7 +415,7 @@ Partial Class PenaltyStudents
         lblfullname.AutoSize = True
         lblfullname.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lblfullname.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lblfullname.Location = New Point(113, 59)
+        lblfullname.Location = New Point(120, 62)
         lblfullname.Name = "lblfullname"
         lblfullname.Size = New Size(19, 16)
         lblfullname.TabIndex = 138
@@ -422,7 +426,7 @@ Partial Class PenaltyStudents
         lbllrn.AutoSize = True
         lbllrn.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lbllrn.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        lbllrn.Location = New Point(113, 31)
+        lbllrn.Location = New Point(120, 30)
         lbllrn.Name = "lbllrn"
         lbllrn.Size = New Size(19, 16)
         lbllrn.TabIndex = 137
@@ -433,7 +437,7 @@ Partial Class PenaltyStudents
         Label1.AutoSize = True
         Label1.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label1.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label1.Location = New Point(17, 111)
+        Label1.Location = New Point(18, 126)
         Label1.Name = "Label1"
         Label1.Size = New Size(158, 16)
         Label1.TabIndex = 136
@@ -444,7 +448,7 @@ Partial Class PenaltyStudents
         Label7.AutoSize = True
         Label7.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label7.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label7.Location = New Point(18, 159)
+        Label7.Location = New Point(18, 190)
         Label7.Name = "Label7"
         Label7.Size = New Size(90, 16)
         Label7.TabIndex = 135
@@ -455,7 +459,7 @@ Partial Class PenaltyStudents
         Label6.AutoSize = True
         Label6.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label6.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label6.Location = New Point(17, 86)
+        Label6.Location = New Point(18, 94)
         Label6.Name = "Label6"
         Label6.Size = New Size(72, 16)
         Label6.TabIndex = 134
@@ -466,7 +470,7 @@ Partial Class PenaltyStudents
         Label5.AutoSize = True
         Label5.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label5.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label5.Location = New Point(17, 195)
+        Label5.Location = New Point(18, 226)
         Label5.Name = "Label5"
         Label5.Size = New Size(117, 16)
         Label5.TabIndex = 133
@@ -477,7 +481,7 @@ Partial Class PenaltyStudents
         Label4.AutoSize = True
         Label4.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label4.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label4.Location = New Point(17, 59)
+        Label4.Location = New Point(18, 62)
         Label4.Name = "Label4"
         Label4.Size = New Size(67, 16)
         Label4.TabIndex = 132
@@ -488,7 +492,7 @@ Partial Class PenaltyStudents
         Label3.AutoSize = True
         Label3.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         Label3.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        Label3.Location = New Point(17, 31)
+        Label3.Location = New Point(18, 30)
         Label3.Name = "Label3"
         Label3.Size = New Size(33, 16)
         Label3.TabIndex = 131
@@ -496,16 +500,16 @@ Partial Class PenaltyStudents
         ' 
         ' PenaltyStudents
         ' 
-        AutoScaleDimensions = New SizeF(7F, 15F)
+        AutoScaleDimensions = New SizeF(7.0F, 15.0F)
         AutoScaleMode = AutoScaleMode.Font
-        ClientSize = New Size(925, 497)
+        ClientSize = New Size(1338, 584)
         Controls.Add(GroupBox1)
         Controls.Add(Guna2GradientPanel1)
         Controls.Add(PictureBox1)
         Controls.Add(txtsearch)
         Controls.Add(Label2)
         Controls.Add(txttransaction)
-        FormBorderStyle = FormBorderStyle.FixedDialog
+        FormBorderStyle = FormBorderStyle.None
         MaximizeBox = False
         MinimizeBox = False
         Name = "PenaltyStudents"

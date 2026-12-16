@@ -6,12 +6,12 @@ Imports System.Linq
 
 Public Class TimeInOutRecord
 
-
+    Private pager As GridPager
     Private ReadOnly connectionString As String = GlobalVarsModule.connectionString
 
     Private Sub TimeInOutRecord_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         refreshtimeoutrecrod()
-
+        pager = New GridPager(DataGridView1, 15)
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
 
     End Sub

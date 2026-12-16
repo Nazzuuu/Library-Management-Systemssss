@@ -2,6 +2,7 @@
 
 Public Class Acquisition2
 
+    Private pager As GridPager
     Private Function SafeGetString(row As DataGridViewRow, columnName As String) As String
         Try
             If row Is Nothing Then Return String.Empty
@@ -64,7 +65,7 @@ Public Class Acquisition2
 
         LoadInitialData()
         SetupGridVisuals()
-
+        pager = New GridPager(DataGridView1, 15)
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, "SELECT * FROM `acquisition_tbl`", 2000)
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
     End Sub

@@ -9,6 +9,7 @@ Public Class Strand
     Private oldStrand As String = ""
 
 
+    Private pager As GridPager
 
     Private ReadOnly EditIcon As String = ChrW(&HD83D) & ChrW(&HDD89)
     Private ReadOnly DeleteIcon As String = ChrW(&HD83D) & ChrW(&HDDD1)
@@ -20,6 +21,7 @@ Public Class Strand
         LoadStrandData()
         GlobalVarsModule.AutoRefreshGrid(DataGridView1, "SELECT * FROM `strand_tbl`", 2000)
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
     Private Sub LoadStrandData()

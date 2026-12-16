@@ -7,6 +7,8 @@ Public Class Penalty_Management
 
     Dim selectrow As Integer
 
+    Private pager As GridPager
+
     Private Function IsPenaltyTypeExist(
     ByVal penaltyType As String,
     Optional ByVal excludeId As Integer = 0
@@ -63,6 +65,7 @@ Public Class Penalty_Management
 
         refreshPenaltyManagement()
         UpdateOverdueControls()
+        pager = New GridPager(DataGridView1, 10)
 
         RemoveHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated

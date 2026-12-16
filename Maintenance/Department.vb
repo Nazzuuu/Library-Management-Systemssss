@@ -7,7 +7,9 @@ Public Class Department
 
     Private isEditMode As Boolean = False
     Private oldDepartmentName As String = ""
-    Private editDepartmentID As Integer = 0 ' ADDED
+    Private editDepartmentID As Integer = 0
+
+    Private pager As GridPager
 
     Private Sub Department_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         TopMost = True
@@ -16,6 +18,7 @@ Public Class Department
         DisablePaste_AllTextBoxes()
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
     Public Sub refreshDepartment()

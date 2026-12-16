@@ -13,6 +13,7 @@ Public Class Accession
     Private oldDonor As String = ""
     Private oldStatus As String = ""
     Private oldValueString As String = ""
+    Private pager As GridPager
 
     Private ReadOnly EditIcon As String = ChrW(&HD83D) & ChrW(&HDD89)
     Private ReadOnly DeleteIcon As String = ChrW(&HD83D) & ChrW(&HDDD1)
@@ -73,6 +74,7 @@ Public Class Accession
         DisablePaste_AllTextBoxes()
         RefreshAccessionData()
         AddHandler cbshelf.DropDown, AddressOf RefreshComboBoxes
+        pager = New GridPager(DataGridView1, 10)
 
         DataGridView1.EnableHeadersVisualStyles = False
         DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(207, 58, 109)

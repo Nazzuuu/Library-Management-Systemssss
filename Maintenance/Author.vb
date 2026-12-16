@@ -6,10 +6,13 @@ Public Class Author
     Private isEditMode As Boolean = False
     Private editAuthorID As Integer = 0
     Private oldAuthorName As String = ""
+    Private pager As GridPager
+
     Private Sub Author_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         TopMost = True
         Me.Font = New Font("Baskerville Old Face", 9)
         Me.Refresh()
+        pager = New GridPager(DataGridView1, 10)
 
         refreshauthor()
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
@@ -96,11 +99,11 @@ Public Class Author
             editAuthorID = CInt(row.Cells("ID").Value)
             oldAuthorName = row.Cells("AuthorName").Value.ToString()
 
-            isEditMode = True ' ADDED (inilipat dito para tama na ang mode bago mag-set ng text)
+            isEditMode = True
 
             txtauthor.Text = oldAuthorName
 
-            btnadd.Text = "SAVE" ' ADDED (mananatiling SAVE hangga't walang binabago sa textbox)
+            btnadd.Text = "SAVE"
 
             DataGridView1.ClearSelection()
             row.Selected = True

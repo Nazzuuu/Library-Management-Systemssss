@@ -6,6 +6,7 @@ Public Class Publisher
     Private isEditMode As Boolean = False
     Private oldPublisherName As String = ""
 
+    Private pager As GridPager
     Private Sub Publisher_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         DisablePaste_AllTextBoxes()
         TopMost = True
@@ -13,6 +14,7 @@ Public Class Publisher
         refreshPublisher()
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         GlobalVarsModule.EnableCapitalizeFirstLetterForControls(Me)
+        pager = New GridPager(DataGridView1, 10)
     End Sub
 
     Public Sub refreshPublisher()

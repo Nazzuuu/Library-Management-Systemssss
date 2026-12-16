@@ -67,6 +67,13 @@ Public Class BorrowBook
     Private booksLoadVersion As Integer = 0
     Private availLoadVersion As Integer = 0
 
+
+    Private pagerBooks As GridPager
+    Private pagerAvail As GridPager
+    Private booksFull As DataTable
+    Private availFull As DataTable
+
+
     Private Class ReceiptInfo
         Public Property ReceiptNo As String
         Public Property ReceiptDate As Date
@@ -80,13 +87,27 @@ Public Class BorrowBook
         DataGridView2.ReadOnly = True
         DataGridView2.AllowUserToAddRows = False
         DataGridView2.SelectionMode = DataGridViewSelectionMode.FullRowSelect
+        DataGridView2.AutoGenerateColumns = True
 
         DataGridView1.ReadOnly = True
         DataGridView1.AllowUserToAddRows = False
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
+        DataGridView1.AutoGenerateColumns = True
 
         EnableDoubleBuffer(DataGridView1)
         EnableDoubleBuffer(DataGridView2)
+
+        pagerBooks = New GridPager(DataGridView2, 10)
+        pagerBooks.AfterBind = Sub()
+                                   SetupGridColumns()
+                                   RestoreChecks()
+                               End Sub
+
+        pagerAvail = New GridPager(DataGridView1, 10)
+        pagerAvail.AfterBind = Sub()
+                                   StyleGridHeader(DataGridView1)
+                                   SetupAvailableGridColumns()
+                               End Sub
 
         ApplyViewLinkAccess()
         ApplyBorrowerType()
@@ -493,19 +514,18 @@ Public Class BorrowBook
     End Function
 
     Private Sub ApplySelectBooksData(dt As DataTable)
-        If Not TypeOf DataGridView2.DataSource Is DataTable Then
-            DataGridView2.AutoGenerateColumns = True
-            DataGridView2.DataSource = dt
-            ApplyGridFilter(DataGridView2, txtsearch.Text.Trim())
+        If booksFull Is Nothing Then
+            booksFull = dt
+            pagerBooks.SetSource(booksFull)
+            If txtsearch.Text.Trim() <> "" Then pagerBooks.Search(txtsearch.Text.Trim())
             RestoreChecks()
             Return
         End If
 
-        Dim target As DataTable = DirectCast(DataGridView2.DataSource, DataTable)
-        Dim changed As Boolean = SyncTableInPlace(target, dt, "BookTitle", New String() {})
+        Dim changed As Boolean = SyncTableInPlace(booksFull, dt, "BookTitle", New String() {})
 
         Dim titles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-        For Each r As DataRow In target.Rows
+        For Each r As DataRow In booksFull.Rows
             titles.Add(Convert.ToString(r("BookTitle")).Trim())
         Next
 
@@ -518,7 +538,10 @@ Public Class BorrowBook
             changed = True
         Next
 
-        If changed Then RestoreChecks()
+        If changed Then
+            pagerBooks.SetSource(booksFull, True)
+            RestoreChecks()
+        End If
     End Sub
 
     Private Sub LoadSelectBooks(Optional silent As Boolean = False)
@@ -619,16 +642,16 @@ Public Class BorrowBook
     End Function
 
     Private Sub ApplyAvailableBooksData(dt As DataTable)
-        If Not TypeOf DataGridView1.DataSource Is DataTable Then
-            DataGridView1.AutoGenerateColumns = True
-            DataGridView1.DataSource = dt
-            SetupAvailableGridColumns()
-            ApplyGridFilter(DataGridView1, txtsearch1.Text.Trim())
+        If availFull Is Nothing Then
+            availFull = dt
+            pagerAvail.SetSource(availFull)
+            If txtsearch1.Text.Trim() <> "" Then pagerAvail.Search(txtsearch1.Text.Trim())
             Return
         End If
 
-        Dim target As DataTable = DirectCast(DataGridView1.DataSource, DataTable)
-        SyncTableInPlace(target, dt, AVL_TITLE_COL, New String() {AVL_QTY_COL, AVL_DATE_COL})
+        Dim changed As Boolean = SyncTableInPlace(availFull, dt, AVL_TITLE_COL, New String() {AVL_QTY_COL, AVL_DATE_COL})
+
+        If changed Then pagerAvail.SetSource(availFull, True)
     End Sub
 
     Private Sub LoadAvailableBooks(Optional silent As Boolean = False)
@@ -1580,50 +1603,23 @@ Public Class BorrowBook
     End Function
 
 
-    Private Sub ApplyGridFilter(grid As DataGridView, searchText As String)
-        Dim view As DataView = Nothing
-
-        If TypeOf grid.DataSource Is DataTable Then
-            view = DirectCast(grid.DataSource, DataTable).DefaultView
-        ElseIf TypeOf grid.DataSource Is DataView Then
-            view = DirectCast(grid.DataSource, DataView)
-        End If
-
-        If view Is Nothing Then Exit Sub
-
-        If searchText = "" Then
-            view.RowFilter = ""
-            Exit Sub
-        End If
-
-        Dim safe As String = System.Text.RegularExpressions.Regex.Replace(searchText, "[%*\[\]]", "[$0]")
-        safe = safe.Replace("'", "''")
-
-        Dim conditions As New List(Of String)
-        For Each col As DataColumn In view.Table.Columns
-            If col.DataType IsNot GetType(Byte()) Then
-                conditions.Add($"Convert([{col.ColumnName}], 'System.String') LIKE '%{safe}%'")
-            End If
-        Next
-
-        Try
-            view.RowFilter = String.Join(" OR ", conditions)
-        Catch ex As Exception
-            view.RowFilter = ""
-        End Try
-    End Sub
-
     Private Sub txtsearch_TextChanged(sender As Object, e As EventArgs) Handles txtsearch.TextChanged
+
+        If pagerBooks Is Nothing Then Exit Sub
+
         GlobalVarsModule.HandleAutoRefreshPause(DataGridView2, txtsearch)
 
-        ApplyGridFilter(DataGridView2, txtsearch.Text.Trim())
+        pagerBooks.Search(txtsearch.Text.Trim())
         RestoreChecks()
     End Sub
 
     Private Sub txtsearch1_TextChanged(sender As Object, e As EventArgs) Handles txtsearch1.TextChanged
+
+        If pagerAvail Is Nothing Then Exit Sub
+
         GlobalVarsModule.HandleAutoRefreshPause(DataGridView1, txtsearch1)
 
-        ApplyGridFilter(DataGridView1, txtsearch1.Text.Trim())
+        pagerAvail.Search(txtsearch1.Text.Trim())
     End Sub
 
 
