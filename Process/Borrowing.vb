@@ -323,7 +323,36 @@ Public Class Borrowing
 
     End Sub
 
-    Private Const MAX_BORROWED_BOOKS As Integer = 3
+    ' ===== UPDATED: wala nang hardcoded na limit. Galing na sa Borrowing Limit Maintenance (borrowing_limit_tbl).
+    ' Ang dalawang constant sa baba ay fallback lang kapag walang record / error sa database.
+    Private Const DEFAULT_STUDENT_LIMIT As Integer = 3
+    Private Const DEFAULT_TEACHER_LIMIT As Integer = 5
+
+    Public Function GetBorrowLimit(ByVal borrowerType As String) As Integer
+
+        Dim isTeacher As Boolean = String.Equals(borrowerType, "Teacher", StringComparison.OrdinalIgnoreCase)
+        Dim fallback As Integer = If(isTeacher, DEFAULT_TEACHER_LIMIT, DEFAULT_STUDENT_LIMIT)
+
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                Using cmd As New MySqlCommand("SELECT `MaxBooks` FROM `borrowing_limit_tbl` WHERE `Borrower` = @Borrower LIMIT 1", con)
+                    cmd.Parameters.AddWithValue("@Borrower", If(isTeacher, "Teacher", "Student"))
+                    Dim obj As Object = cmd.ExecuteScalar()
+                    If obj IsNot Nothing AndAlso Not IsDBNull(obj) Then
+                        Dim v As Integer
+                        If Integer.TryParse(obj.ToString(), v) AndAlso v > 0 Then
+                            Return v
+                        End If
+                    End If
+                End Using
+            End Using
+        Catch
+        End Try
+
+        Return fallback
+    End Function
+
     Public Function limitniborrower(ByVal identifier As String, ByVal identifierType As String) As Boolean
 
         Dim con As New MySqlConnection(connectionString)
@@ -350,7 +379,7 @@ Public Class Borrowing
             End Using
 
 
-            Return count < MAX_BORROWED_BOOKS
+            Return count < GetBorrowLimit(If(identifierType = "LRN", "Student", "Teacher"))
 
         Catch ex As Exception
 
@@ -862,8 +891,9 @@ Public Class Borrowing
             Using cmdc As New MySqlCommand(comCount, conCheckLimit)
                 cmdc.Parameters.AddWithValue("@Identifier", borrowerIdentifier)
                 Dim existingBorrowed As Integer = Convert.ToInt32(cmdc.ExecuteScalar())
-                If existingBorrowed + accessionList.Count > MAX_BORROWED_BOOKS Then
-                    MsgBox($"Borrowing limit reached. This borrower currently has {existingBorrowed} borrowed; selecting {accessionList.Count} more exceeds the limit of {MAX_BORROWED_BOOKS}.", vbExclamation, "Borrowing Limit Exceeded")
+                Dim maxAllowed As Integer = GetBorrowLimit(borrower)
+                If existingBorrowed + accessionList.Count > maxAllowed Then
+                    MsgBox($"Borrowing limit reached. This borrower currently has {existingBorrowed} borrowed; selecting {accessionList.Count} more exceeds the limit of {maxAllowed}.", vbExclamation, "Borrowing Limit Exceeded")
                     conCheckLimit.Close()
                     Exit Sub
                 End If

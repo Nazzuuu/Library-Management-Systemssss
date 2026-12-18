@@ -296,47 +296,220 @@ Public Class PenaltyTeacher
 
     End Sub
 
+
     Private Sub ComputeDefaultFee(ByVal con As MySqlConnection)
-        Dim totalPrice As Decimal = 0D
 
-        For Each bookTitle As String In _currentBooksList
+        Dim totalFee As Decimal = 0D
+        Dim transactionNo As String = txttransaction.Text.Trim()
 
-            Dim com As String =
-                "SELECT `BookPrice` " &
-                "FROM `acquisition_tbl` " &
-                "WHERE `BookTitle` = @bookTitle " &
-                "LIMIT 1"
+        ' Book title, status, due date, and actual return date
+        Dim penaltyBooks As New List(Of Tuple(Of String, String, DateTime, DateTime))
 
-            Using cmd As New MySqlCommand(com, con)
+        Dim query As String =
+        "SELECT `ReturnedBook`, `Status`, `DueDate`, `ReturnDate` " &
+        "FROM `returning_tbl` " &
+        "WHERE TRIM(`TransactionReceipt`) = TRIM(@transNo) " &
+        "AND UPPER(TRIM(`Borrower`)) = 'TEACHER'"
 
-                cmd.Parameters.AddWithValue(
-                    "@bookTitle",
-                    bookTitle
-                )
+        Using cmd As New MySqlCommand(query, con)
 
-                Dim result As Object =
-                    cmd.ExecuteScalar()
+            cmd.Parameters.AddWithValue("@transNo", transactionNo)
 
-                If result IsNot Nothing AndAlso
-                   result IsNot DBNull.Value Then
+            Using reader As MySqlDataReader = cmd.ExecuteReader()
 
-                    totalPrice += Convert.ToDecimal(result)
+                While reader.Read()
+
+                    Dim bookValue As String =
+                    If(reader("ReturnedBook") Is DBNull.Value,
+                       "",
+                       reader("ReturnedBook").ToString())
+
+                    Dim bookStatus As String =
+                    If(reader("Status") Is DBNull.Value,
+                       "",
+                       reader("Status").ToString().Trim())
+
+                    Dim dueDate As DateTime = DateTime.MinValue
+                    Dim returnDate As DateTime = DateTime.MinValue
+
+                    If Not IsDBNull(reader("DueDate")) Then
+                        DateTime.TryParse(reader("DueDate").ToString(), dueDate)
+                    End If
+
+                    If Not IsDBNull(reader("ReturnDate")) Then
+                        DateTime.TryParse(reader("ReturnDate").ToString(), returnDate)
+                    End If
+
+                    If String.IsNullOrWhiteSpace(bookValue) Then Continue While
+
+                    Dim books As String() =
+                    bookValue.Split(
+                        New String() {" | "},
+                        StringSplitOptions.RemoveEmptyEntries
+                    )
+
+                    For Each bookTitle As String In books
+
+                        If Not String.IsNullOrWhiteSpace(bookTitle) Then
+
+                            penaltyBooks.Add(
+                            New Tuple(Of String, String, DateTime, DateTime)(
+                                bookTitle.Trim(),
+                                bookStatus,
+                                dueDate,
+                                returnDate
+                            )
+                        )
+
+                        End If
+
+                    Next
+
+                End While
+
+            End Using
+
+        End Using
+
+        ' Get the Teacher's overdue settings
+        Dim overdueDays As Integer = 0
+        Dim overduePeriodFee As Decimal = 0D
+        Dim overdueSettingsFound As Boolean = False
+
+        Dim settingsQuery As String =
+        "SELECT `Nodays`, `PeriodFee` " &
+        "FROM `penalty_management_tbl` " &
+        "WHERE TRIM(`PenaltyType`) = 'Overdue' " &
+        "AND UPPER(TRIM(`BorrowerType`)) = 'TEACHER' " &
+        "LIMIT 1"
+
+        Using cmd As New MySqlCommand(settingsQuery, con)
+
+            Using reader As MySqlDataReader = cmd.ExecuteReader()
+
+                If reader.Read() Then
+
+                    overdueDays = Convert.ToInt32(reader("Nodays"))
+                    overduePeriodFee = Convert.ToDecimal(reader("PeriodFee"))
+
+                    overdueSettingsFound =
+                    overdueDays > 0 AndAlso overduePeriodFee > 0D
 
                 End If
 
             End Using
 
+        End Using
+
+        ' Calculate each book's penalty
+        For Each item In penaltyBooks
+
+            Dim bookTitle As String = item.Item1
+            Dim bookStatus As String = item.Item2
+            Dim dueDate As DateTime = item.Item3
+            Dim returnDate As DateTime = item.Item4
+
+            Dim penaltyType As String = ""
+
+            Select Case bookStatus
+
+                Case "Overdue"
+                    penaltyType = "Overdue"
+
+                Case "Damaged (Minor)"
+                    penaltyType = "Damaged Book - Minor"
+
+                Case "Damaged (Major)"
+                    penaltyType = "Damaged Book - Major"
+
+                Case "Damaged (Irreparable)"
+                    penaltyType = "Damaged Book - Irreparable"
+
+                Case "Lost"
+                    penaltyType = "Lost Book"
+
+                Case Else
+                    Continue For
+
+            End Select
+
+            If bookStatus = "Lost" Then
+
+                ' Lost Book: Use the actual book price.
+
+                Dim priceQuery As String =
+                "SELECT `BookPrice` FROM `acquisition_tbl` " &
+                "WHERE `BookTitle` = @bookTitle LIMIT 1"
+
+                Using priceCmd As New MySqlCommand(priceQuery, con)
+
+                    priceCmd.Parameters.AddWithValue("@bookTitle", bookTitle)
+
+                    Dim result As Object = priceCmd.ExecuteScalar()
+
+                    If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
+                        totalFee += Convert.ToDecimal(result)
+                    End If
+
+                End Using
+
+            ElseIf bookStatus = "Overdue" Then
+
+                ' Overdue: Charge based on the configured number of days.
+
+                If overdueSettingsFound AndAlso
+               dueDate <> DateTime.MinValue AndAlso
+               returnDate <> DateTime.MinValue Then
+
+                    Dim daysLate As Integer =
+                    CInt(Math.Floor((returnDate.Date - dueDate.Date).TotalDays))
+
+                    If daysLate > 0 Then
+
+                        Dim chargePeriods As Integer =
+                        CInt(Math.Ceiling(daysLate / CDbl(overdueDays)))
+
+                        totalFee += chargePeriods * overduePeriodFee
+
+                    End If
+
+                End If
+
+            Else
+
+                ' Damaged Book: Use the Teacher's configured amount.
+
+                Dim penaltyQuery As String =
+                "SELECT `Amount` FROM `penalty_management_tbl` " &
+                "WHERE TRIM(`PenaltyType`) = TRIM(@penaltyType) " &
+                "AND UPPER(TRIM(`BorrowerType`)) = 'TEACHER' " &
+                "LIMIT 1"
+
+                Using penaltyCmd As New MySqlCommand(penaltyQuery, con)
+
+                    penaltyCmd.Parameters.AddWithValue("@penaltyType", penaltyType)
+
+                    Dim result As Object = penaltyCmd.ExecuteScalar()
+
+                    If result IsNot Nothing AndAlso result IsNot DBNull.Value Then
+                        totalFee += Convert.ToDecimal(result)
+                    End If
+
+                End Using
+
+            End If
+
         Next
 
-        _defaultFee = totalPrice
+        _defaultFee = totalFee
 
-        If chknewfee.Checked Then
-
-        Else
+        If Not chknewfee.Checked Then
             txtfee.Text = _defaultFee.ToString("N2")
             txtfee.Enabled = False
         End If
+
     End Sub
+
 
 
     Private Sub chknewfee_CheckedChanged(sender As Object, e As EventArgs) Handles chknewfee.CheckedChanged

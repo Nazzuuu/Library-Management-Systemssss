@@ -1,8 +1,16 @@
 ﻿Imports AForge.Video
 Imports AForge.Video.DirectShow
 Imports System.Threading.Tasks
+Imports System.Collections.Generic
+Imports System.Linq
 
 Public Class LibraryCardss
+
+
+    Private Class DeviceInfo
+        Public Property Name As String
+        Public Property MonikerString As String
+    End Class
 
     Private Sub Guna2Panel2_Paint(sender As Object, e As PaintEventArgs) Handles Guna2Panel2.Paint
 
@@ -79,6 +87,7 @@ Public Class LibraryCardss
                 Dim librarianName As String = GlobalVarsModule.GlobalFullname
 
                 Dim frm As New LibraryCardPreview()
+                frm.AutoCloseAfterPrint = True
                 Try
                     Dim grade As String = If(String.IsNullOrWhiteSpace(lblgrade.Text) OrElse lblgrade.Text = "..", "N/A", lblgrade.Text.Trim())
                     Dim section As String = If(String.IsNullOrWhiteSpace(lblsection.Text) OrElse lblsection.Text = "..", "N/A", lblsection.Text.Trim())
@@ -113,7 +122,7 @@ Public Class LibraryCardss
 
                                                        Try
                                                            btnstart.Enabled = Not isCameraRunning
-                                                           btncapture.Enabled = isCameraRunning
+                                                           btncapture.Enabled = IsCameraHealthy() AndAlso (PictureBox2.Image Is Nothing)
                                                            btnretake.Enabled = (PictureBox2.Image IsNot Nothing)
                                                            btnselect.Enabled = True
                                                            lbllink.Enabled = True
@@ -157,7 +166,7 @@ Public Class LibraryCardss
 
 
 
-    Private videoDevices As FilterInfoCollection = Nothing
+    Private videoDevices As List(Of DeviceInfo) = Nothing
     Private videoSource As VideoCaptureDevice = Nothing
 
     Private isCameraRunning As Boolean = False
@@ -175,16 +184,49 @@ Public Class LibraryCardss
     Private isChecking As Boolean = False
     Private frameBusy As Integer = 0
     Private lastFrameTick As Long = 0
+    Private frameReceivedSinceStart As Boolean = False
     Private pendingStop As Task = Nothing
-    Private Const NO_FRAME_TIMEOUT_MS As Long = 8000
+    Private warningPending As Boolean = False
+    Private startToken As Integer = 0
+    Private lastEnumTick As Long = 0
+
+    Private Const FIRST_FRAME_TIMEOUT_MS As Long = 6000
+    Private Const NO_FRAME_TIMEOUT_MS As Long = 2500
+    Private Const WARNING_NO_FRAME_MS As Long = 800
 
 
-    Private Async Function GetVideoDevicesAsync() As Task(Of FilterInfoCollection)
-        Try
-            Return Await Task.Run(Function() New FilterInfoCollection(FilterCategory.VideoInputDevice))
-        Catch
-            Return Nothing
-        End Try
+    Private Async Function GetVideoDevicesAsync() As Task(Of List(Of DeviceInfo))
+
+        Dim tcs As New TaskCompletionSource(Of List(Of DeviceInfo))()
+
+        Dim t As New System.Threading.Thread(
+            Sub()
+                Dim result As New List(Of DeviceInfo)()
+                Try
+                    Dim col As New FilterInfoCollection(FilterCategory.VideoInputDevice)
+                    For Each fi As FilterInfo In col
+                        result.Add(New DeviceInfo With {.Name = fi.Name, .MonikerString = fi.MonikerString})
+                    Next
+                Catch ex As Exception
+                    Debug.WriteLine("Device enumeration failed: " & ex.Message)
+                End Try
+                tcs.TrySetResult(result)
+            End Sub)
+
+        t.SetApartmentState(System.Threading.ApartmentState.STA)
+        t.IsBackground = True
+        t.Start()
+
+        Dim winner As Task = Await Task.WhenAny(tcs.Task, Task.Delay(3000))
+
+        If Object.ReferenceEquals(winner, tcs.Task) Then
+            Return tcs.Task.Result
+        End If
+
+        Debug.WriteLine("Device enumeration timed out.")
+
+        Return New List(Of DeviceInfo)()
+
     End Function
 
     Private Sub ReleaseVideoSource()
@@ -208,7 +250,7 @@ Public Class LibraryCardss
 
                     Dim sw As Stopwatch = Stopwatch.StartNew()
 
-                    While src.IsRunning AndAlso sw.ElapsedMilliseconds < 5000
+                    While src.IsRunning AndAlso sw.ElapsedMilliseconds < 1500
                         System.Threading.Thread.Sleep(50)
                     End While
                 Catch
@@ -230,6 +272,65 @@ Public Class LibraryCardss
         End Try
     End Sub
 
+    Private Function IsCameraHealthy() As Boolean
+        Return isCameraRunning AndAlso
+               frameReceivedSinceStart AndAlso
+               (Environment.TickCount64 - lastFrameTick) < WARNING_NO_FRAME_MS
+    End Function
+
+
+    Private Sub ClearPreview()
+        Try
+            If PictureBox1.Image IsNot Nothing Then
+                Dim oldImage As Image = PictureBox1.Image
+                PictureBox1.Image = Nothing
+                oldImage.Dispose()
+            End If
+        Catch
+        End Try
+    End Sub
+
+    Private Sub SetNoCameraState()
+        Try
+            isCameraRunning = False
+            frameReceivedSinceStart = False
+
+            ClearPreview()
+            SetCameraControlsEnabled(False)
+
+            ShowNoDeviceForm()
+        Catch ex As Exception
+            Debug.WriteLine("SetNoCameraState error: " & ex.Message)
+        End Try
+    End Sub
+
+
+    Private Sub SetCameraReadyState()
+        Try
+            If Me.IsDisposed OrElse Me.Disposing Then Return
+
+            CloseNoDeviceForm()
+
+            btnselect.Enabled = True
+            btnstart.Enabled = False
+            btncapture.Enabled = (PictureBox2.Image Is Nothing)
+            btnretake.Enabled = (PictureBox2.Image IsNot Nothing)
+            lbllink.Enabled = True
+        Catch ex As Exception
+            Debug.WriteLine("SetCameraReadyState error: " & ex.Message)
+        End Try
+    End Sub
+
+    ' Ginagamit kapag nawala / hindi nadetect ang camera
+    Private Sub HandleCameraLost()
+        Try
+            StopCamera()
+        Catch
+        End Try
+
+        SetNoCameraState()
+    End Sub
+
 
 
     Private Async Sub StartCamera()
@@ -242,26 +343,30 @@ Public Class LibraryCardss
 
             If videoSource IsNot Nothing AndAlso videoSource.IsRunning Then
                 isCameraRunning = True
-                CloseNoDeviceForm()
                 Return
             End If
 
-            videoDevices = Await GetVideoDevicesAsync()
+            If videoDevices Is Nothing OrElse
+               Environment.TickCount64 - lastEnumTick > 1000 Then
+
+                videoDevices = Await GetVideoDevicesAsync()
+                lastEnumTick = Environment.TickCount64
+
+            End If
 
             If Me.IsDisposed OrElse Me.Disposing Then Return
 
             knownDeviceCount = If(videoDevices Is Nothing, 0, videoDevices.Count)
 
             If videoDevices Is Nothing OrElse videoDevices.Count = 0 Then
-                isCameraRunning = False
-                ShowNoDeviceForm()
+                SetNoCameraState()
                 Return
             End If
 
             Dim stopping As Task = pendingStop
 
             If stopping IsNot Nothing Then
-                Await stopping
+                Await Task.WhenAny(stopping, Task.Delay(1000))
             End If
 
             If Me.IsDisposed OrElse Me.Disposing Then Return
@@ -279,6 +384,8 @@ Public Class LibraryCardss
 
             videoSource = src
 
+            frameReceivedSinceStart = False
+            System.Threading.Interlocked.Exchange(frameBusy, 0)
             lastFrameTick = Environment.TickCount64
 
             src.Start()
@@ -286,17 +393,53 @@ Public Class LibraryCardss
             isCameraRunning = True
             userRequestedStart = True
 
-            SetCameraControlsEnabled(True)
+            ' Hindi pa i-eenable ang CAPTURE hanggang walang unang frame.
+            ' Hindi rin isinasara ang warning dito; isasara ito sa SetCameraReadyState
+            ' kapag may totoong frame nang dumating.
 
-            CloseNoDeviceForm()
+            ' Kung 1.5 segundo na at wala pa ring unang frame (hal. naka-unplug pero
+            ' nakalista pa ang "ghost" device), ilabas na agad ang warning.
+            startToken += 1
+
+            Dim myToken As Integer = startToken
+            Dim graceTimer As New Timer()
+
+            graceTimer.Interval = 800
+
+            AddHandler graceTimer.Tick,
+                Sub(gs As Object, ge As EventArgs)
+
+                    Try
+                        graceTimer.Stop()
+                        graceTimer.Dispose()
+
+                        If Me.IsDisposed OrElse Me.Disposing Then Return
+
+                        If myToken = startToken AndAlso
+                           isCameraRunning AndAlso
+                           Not frameReceivedSinceStart Then
+
+                            ShowNoDeviceForm()
+
+                        End If
+                    Catch
+                    End Try
+
+                End Sub
+
+            graceTimer.Start()
+
+            Try
+                btnstart.Enabled = False
+                btncapture.Enabled = False
+            Catch
+            End Try
 
         Catch ex As Exception
 
-            isCameraRunning = False
+            Debug.WriteLine("StartCamera failed: " & ex.Message)
 
-
-            SetCameraControlsEnabled(False)
-            ShowNoDeviceForm()
+            SetNoCameraState()
 
         Finally
 
@@ -313,18 +456,13 @@ Public Class LibraryCardss
 
             userRequestedStart = True
 
-            If Me.IsDisposed OrElse Me.Disposing Then Return
+            If Me.IsDisposed OrElse Me.Disposing OrElse Not Me.IsHandleCreated Then Return
 
             Me.BeginInvoke(New Action(
                 Sub()
 
                     Try
-
-                        StopCamera()
-                        isCameraRunning = False
-                        SetCameraControlsEnabled(False)
-                        ShowNoDeviceForm()
-
+                        HandleCameraLost()
                     Catch
                     End Try
 
@@ -356,7 +494,7 @@ Public Class LibraryCardss
 
         Try
 
-            If Me.IsDisposed OrElse Me.Disposing Then Return
+            If Me.IsDisposed OrElse Me.Disposing OrElse Not Me.IsHandleCreated Then Return
 
             If reason = AForge.Video.ReasonToFinishPlaying.DeviceLost Then
 
@@ -366,11 +504,7 @@ Public Class LibraryCardss
                         Sub()
 
                             Try
-
-                                StopCamera()
-                                isCameraRunning = False
-                                SetCameraControlsEnabled(False)
-                                ShowNoDeviceForm()
+                                HandleCameraLost()
                             Catch
                             End Try
 
@@ -384,6 +518,12 @@ Public Class LibraryCardss
     End Sub
 
 
+    ' ============================================================
+    '  WATCHER: tumatakbo habang bukas ang form.
+    '  Sinisigurado nitong:
+    '    - walang camera / walang frames  -> warning (paulit-ulit lalabas) + disabled buttons
+    '    - may camera at may frames       -> walang warning + enabled ang CAPTURE
+    ' ============================================================
     Private Async Sub WatcherTimer_Tick(sender As Object, e As EventArgs)
 
         If isChecking OrElse isStarting Then Return
@@ -392,64 +532,84 @@ Public Class LibraryCardss
 
         Try
 
-            Dim devs As FilterInfoCollection =
+            Dim devs As List(Of DeviceInfo) =
                 Await GetVideoDevicesAsync()
 
             If Me.IsDisposed OrElse Me.Disposing Then Return
 
-            If devs Is Nothing Then Return
+            ' Kung pumalya ang enumeration, ituring na walang device
+            Dim count As Integer = If(devs Is Nothing, 0, devs.Count)
 
-            Dim count As Integer = devs.Count
+            knownDeviceCount = count
 
+            If devs IsNot Nothing Then
+                videoDevices = devs
+                lastEnumTick = Environment.TickCount64
+            End If
+
+            ' ---------- WALANG DEVICE ----------
             If count = 0 Then
 
-                knownDeviceCount = 0
-
-                If isCameraRunning Then
+                If isCameraRunning OrElse videoSource IsNot Nothing Then
                     StopCamera()
                 End If
 
-
-                SetCameraControlsEnabled(False)
-
-                If noDeviceForm Is Nothing OrElse noDeviceForm.IsDisposed Then
-                    ShowNoDeviceForm()
-                End If
+                SetNoCameraState()
 
                 Return
 
             End If
 
+            ' ---------- MAY DEVICE ----------
+            If isCameraRunning Then
 
-            If count > 0 Then
+                Dim sinceLastFrame As Long = Environment.TickCount64 - lastFrameTick
 
-                knownDeviceCount = count
+                If frameReceivedSinceStart Then
 
-
-
-                If Not isCameraRunning AndAlso userRequestedStart Then
-
-                    StartCamera()
-
-                ElseIf isCameraRunning Then
-
-
-                    If Environment.TickCount64 - lastFrameTick > NO_FRAME_TIMEOUT_MS Then
-
+                    If sinceLastFrame > NO_FRAME_TIMEOUT_MS Then
+                        ' Huminto ang frames -> naka-unplug (kahit nakalista pa ang "ghost" device)
                         StopCamera()
-                        StartCamera()
-
+                        SetNoCameraState()
+                    ElseIf sinceLastFrame > WARNING_NO_FRAME_MS Then
+                        ' Wala nang dumadating na frame -> warning agad + disabled ang CAPTURE
+                        Try
+                            btncapture.Enabled = False
+                        Catch
+                        End Try
+                        ShowNoDeviceForm()
                     Else
+                        SetCameraReadyState()
+                    End If
 
-                        CloseNoDeviceForm()
+                Else
 
+                    ' Nag-start na pero wala pang unang frame
+                    If sinceLastFrame > WARNING_NO_FRAME_MS Then
+                        ShowNoDeviceForm()
+                    End If
+
+                    If sinceLastFrame > FIRST_FRAME_TIMEOUT_MS Then
+                        StopCamera()
+                        SetNoCameraState()
                     End If
 
                 End If
 
+            Else
+
+                ' Hindi tumatakbo ang camera -> warning + disabled buttons,
+                ' tapos subukang i-start ulit (awtomatiko kapag may device na)
+                SetNoCameraState()
+
+                If userRequestedStart Then
+                    StartCamera()
+                End If
+
             End If
 
-        Catch
+        Catch ex As Exception
+            Debug.WriteLine("WatcherTimer_Tick error: " & ex.Message)
         Finally
 
             isChecking = False
@@ -467,6 +627,16 @@ Public Class LibraryCardss
 
             If Me.IsDisposed OrElse Me.Disposing Then Return
 
+            If Me.InvokeRequired Then
+                Me.BeginInvoke(New Action(AddressOf ShowNoDeviceForm))
+                Return
+            End If
+
+            ' Kung hindi pa visible ang form (hal. nasa Load pa o naka-Hide), ang watcher na ang bahalang magpakita mamaya
+            If Not Me.IsHandleCreated OrElse Not Me.Visible Then
+                warningPending = True
+                Return
+            End If
 
             If noDeviceForm IsNot Nothing AndAlso
                Not noDeviceForm.IsDisposed Then
@@ -478,11 +648,14 @@ Public Class LibraryCardss
 
             suppressNoDeviceForm = False
 
-            noDeviceForm = New Form()
+            warningPending = False
 
-            With noDeviceForm
+            Dim ownerForm As Form = Me.FindForm()
 
-                .StartPosition = FormStartPosition.CenterParent
+            Dim newForm As New Form()
+
+            With newForm
+
                 .FormBorderStyle = FormBorderStyle.FixedDialog
 
                 .ControlBox = False
@@ -491,11 +664,25 @@ Public Class LibraryCardss
                 .MaximizeBox = False
 
                 .ShowInTaskbar = False
-                .TopMost = True
 
                 .Size = New Size(420, 150)
 
                 .Text = "Camera Disconnected"
+
+                ' I-center sa ibabaw ng Library Card form
+                .StartPosition = FormStartPosition.Manual
+
+                Dim area As Rectangle
+
+                If ownerForm IsNot Nothing Then
+                    area = ownerForm.Bounds
+                Else
+                    area = Screen.PrimaryScreen.WorkingArea
+                End If
+
+                .Location = New Point(
+                    area.Left + (area.Width - .Width) \ 2,
+                    area.Top + (area.Height - .Height) \ 2)
 
             End With
 
@@ -524,87 +711,78 @@ Public Class LibraryCardss
             End With
 
 
-            noDeviceForm.Controls.Add(lbl)
+            newForm.Controls.Add(lbl)
 
-            AddHandler noDeviceForm.FormClosed,
+            ' Hindi pwedeng isara (Alt+F4 etc.) hangga't walang gumaganang camera
+            AddHandler newForm.FormClosing,
+                Sub(s As Object, ev As FormClosingEventArgs)
+
+                    Try
+                        If ev.CloseReason = CloseReason.UserClosing AndAlso
+                           Not suppressNoDeviceForm AndAlso
+                           Not IsCameraHealthy() Then
+
+                            ev.Cancel = True
+
+                        End If
+                    Catch
+                    End Try
+
+                End Sub
+
+            AddHandler newForm.FormClosed,
                 Sub(s As Object, ev As FormClosedEventArgs)
 
                     Try
 
-                        noDeviceForm = Nothing
-
-                        If suppressNoDeviceForm Then
-                            Return
+                        If Object.ReferenceEquals(noDeviceForm, s) Then
+                            noDeviceForm = Nothing
                         End If
 
+                        If suppressNoDeviceForm Then Return
 
-                        Dim devices As FilterInfoCollection =
-                            New FilterInfoCollection(
-                                FilterCategory.VideoInputDevice)
+                        ' Kapag nawala ang form pero wala pa ring camera, ilabas ulit agad
+                        Dim reshowTimer As New Timer()
 
-                        Dim count As Integer = 0
+                        reshowTimer.Interval = 100
 
-                        If devices IsNot Nothing Then
-                            count = devices.Count
-                        End If
+                        AddHandler reshowTimer.Tick,
+                            Sub(ts As Object, te As EventArgs)
 
+                                Try
+                                    reshowTimer.Stop()
+                                    reshowTimer.Dispose()
 
-                        If count = 0 Then
+                                    If Not Me.IsDisposed AndAlso
+                                       Not Me.Disposing AndAlso
+                                       Not suppressNoDeviceForm AndAlso
+                                       Not IsCameraHealthy() Then
 
-                            Dim restartTimer As New Timer()
+                                        ShowNoDeviceForm()
 
-                            restartTimer.Interval = 500
+                                    End If
+                                Catch
+                                End Try
 
-                            AddHandler restartTimer.Tick,
-                                Sub(ts As Object, te As EventArgs)
+                            End Sub
 
-                                    Try
-
-                                        restartTimer.Stop()
-                                        restartTimer.Dispose()
-
-                                        Dim currentDevices As FilterInfoCollection =
-                                            New FilterInfoCollection(
-                                                FilterCategory.VideoInputDevice)
-
-                                        Dim currentCount As Integer = 0
-
-                                        If currentDevices IsNot Nothing Then
-                                            currentCount = currentDevices.Count
-                                        End If
-
-
-                                        If currentCount = 0 Then
-
-                                            ShowNoDeviceForm()
-
-                                        Else
-
-                                            StartCamera()
-
-                                        End If
-
-                                    Catch
-                                    End Try
-
-                                End Sub
-
-                            restartTimer.Start()
-
-                        Else
-
-                            StartCamera()
-
-                        End If
+                        reshowTimer.Start()
 
                     Catch
                     End Try
 
                 End Sub
 
-            noDeviceForm.Show(Me)
+            noDeviceForm = newForm
 
-        Catch
+            If ownerForm IsNot Nothing AndAlso ownerForm.Visible Then
+                newForm.Show(ownerForm)
+            Else
+                newForm.Show()
+            End If
+
+        Catch ex As Exception
+            Debug.WriteLine("ShowNoDeviceForm error: " & ex.Message)
         End Try
 
     End Sub
@@ -613,6 +791,8 @@ Public Class LibraryCardss
     Private Sub CloseNoDeviceForm()
 
         Try
+
+            warningPending = False
 
             If noDeviceForm Is Nothing Then Return
 
@@ -737,6 +917,20 @@ Public Class LibraryCardss
         Try
 
             lastFrameTick = Environment.TickCount64
+
+
+            If Not frameReceivedSinceStart Then
+
+                frameReceivedSinceStart = True
+
+                Try
+                    If Not Me.IsDisposed AndAlso Not Me.Disposing AndAlso Me.IsHandleCreated Then
+                        Me.BeginInvoke(New Action(AddressOf SetCameraReadyState))
+                    End If
+                Catch
+                End Try
+
+            End If
 
             If PictureBox1.IsDisposed Then
                 Return
@@ -910,12 +1104,20 @@ Public Class LibraryCardss
             End If
 
 
-            Try
-                btncapture.Enabled = True
-            Catch
-            End Try
+            ' I-enable lang ang CAPTURE kung may gumaganang camera talaga
+            If IsCameraHealthy() Then
 
-            SetCameraControlsEnabled(True)
+                SetCameraReadyState()
+
+            Else
+
+                Try
+                    btncapture.Enabled = False
+                    btnretake.Enabled = False
+                Catch
+                End Try
+
+            End If
 
         Catch ex As Exception
 
@@ -993,7 +1195,7 @@ Public Class LibraryCardss
 
             watcherTimer = New Timer()
 
-            watcherTimer.Interval = 2000
+            watcherTimer.Interval = 300
 
             AddHandler watcherTimer.Tick,
                 AddressOf WatcherTimer_Tick
@@ -1015,6 +1217,58 @@ Public Class LibraryCardss
 
             ShowNoDeviceForm()
 
+        End Try
+
+    End Sub
+
+
+    Private Sub LibraryCardss_Shown(
+        sender As Object,
+        e As EventArgs) Handles MyBase.Shown
+
+        Try
+
+            ShowWarningIfNeeded()
+
+            If Not IsCameraHealthy() AndAlso
+               (noDeviceForm Is Nothing OrElse noDeviceForm.IsDisposed) Then
+
+                If knownDeviceCount = 0 Then
+                    SetNoCameraState()
+                ElseIf Not isCameraRunning Then
+                    StartCamera()
+                End If
+
+            End If
+
+        Catch
+        End Try
+
+    End Sub
+
+
+    Private Sub LibraryCardss_VisibleChanged(
+        sender As Object,
+        e As EventArgs) Handles MyBase.VisibleChanged
+
+        ShowWarningIfNeeded()
+
+    End Sub
+
+
+    Private Sub ShowWarningIfNeeded()
+
+        Try
+
+            If Me.IsDisposed OrElse Me.Disposing Then Return
+
+            If Not Me.IsHandleCreated OrElse Not Me.Visible Then Return
+
+            If warningPending AndAlso Not IsCameraHealthy() Then
+                ShowNoDeviceForm()
+            End If
+
+        Catch
         End Try
 
     End Sub

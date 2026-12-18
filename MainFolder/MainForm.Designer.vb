@@ -78,6 +78,7 @@ Partial Class MainForm
         RegisterToolStripMenuItem = New ToolStripMenuItem()
         UserMaintenanceToolStripMenuItem = New ToolStripMenuItem()
         BorrowerAccountToolStripMenuItem = New ToolStripMenuItem()
+        BorrowingBookLimitToolStripMenuItem = New ToolStripMenuItem()
         MyAccountToolStripMenuItem = New ToolStripMenuItem()
         pnl_process = New Guna.UI2.WinForms.Guna2Elipse(components)
         Panel_Process = New Panel()
@@ -202,7 +203,7 @@ Partial Class MainForm
         ' 
         ' MaintenanceToolStripMenuItem
         ' 
-        MaintenanceToolStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {AuthorToolStripMenuItem, GenreToolStripMenuItem, LanguageToolStripMenuItem, PublisherToolStripMenuItem, SupplierToolStripMenuItem, BookShelvesToolStripMenuItem, BookMaintenanceToolStripMenuItem, PenaltyManagementToolStripMenuItem, DepartmentToolStripMenuItem, RegisterToolStripMenuItem, UserMaintenanceToolStripMenuItem, BorrowerAccountToolStripMenuItem, MyAccountToolStripMenuItem})
+        MaintenanceToolStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {AuthorToolStripMenuItem, GenreToolStripMenuItem, LanguageToolStripMenuItem, PublisherToolStripMenuItem, SupplierToolStripMenuItem, BookShelvesToolStripMenuItem, BookMaintenanceToolStripMenuItem, PenaltyManagementToolStripMenuItem, DepartmentToolStripMenuItem, RegisterToolStripMenuItem, UserMaintenanceToolStripMenuItem, BorrowerAccountToolStripMenuItem, BorrowingBookLimitToolStripMenuItem, MyAccountToolStripMenuItem})
         MaintenanceToolStripMenuItem.ForeColor = Color.White
         MaintenanceToolStripMenuItem.Name = "MaintenanceToolStripMenuItem"
         MaintenanceToolStripMenuItem.Size = New Size(138, 22)
@@ -320,6 +321,12 @@ Partial Class MainForm
         BorrowerAccountToolStripMenuItem.Name = "BorrowerAccountToolStripMenuItem"
         BorrowerAccountToolStripMenuItem.Size = New Size(298, 22)
         BorrowerAccountToolStripMenuItem.Text = ChrW(55358) & ChrW(57002) & " Borrower Account"
+        ' 
+        ' BorrowingBookLimitToolStripMenuItem
+        ' 
+        BorrowingBookLimitToolStripMenuItem.Name = "BorrowingBookLimitToolStripMenuItem"
+        BorrowingBookLimitToolStripMenuItem.Size = New Size(298, 22)
+        BorrowingBookLimitToolStripMenuItem.Text = "BorrowingBookLimit"
         ' 
         ' MyAccountToolStripMenuItem
         ' 
@@ -557,7 +564,7 @@ Partial Class MainForm
         ' 
         lblform.Anchor = AnchorStyles.Top
         lblform.AutoSize = True
-        lblform.Font = New Font("Tahoma", 12.0F, FontStyle.Bold Or FontStyle.Underline, GraphicsUnit.Point, CByte(0))
+        lblform.Font = New Font("Tahoma", 12F, FontStyle.Bold Or FontStyle.Underline, GraphicsUnit.Point, CByte(0))
         lblform.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         lblform.Location = New Point(763, 21)
         lblform.Name = "lblform"
@@ -587,7 +594,7 @@ Partial Class MainForm
         btnlogoutt.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
         btnlogoutt.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
         btnlogoutt.FillColor = Color.Empty
-        btnlogoutt.Font = New Font("Tahoma", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        btnlogoutt.Font = New Font("Tahoma", 9F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         btnlogoutt.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnlogoutt.Location = New Point(849, 18)
         btnlogoutt.Name = "btnlogoutt"
@@ -608,7 +615,7 @@ Partial Class MainForm
         btnexit.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
         btnexit.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
         btnexit.FillColor = Color.Empty
-        btnexit.Font = New Font("Tahoma", 9.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        btnexit.Font = New Font("Tahoma", 9F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         btnexit.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnexit.Location = New Point(849, 18)
         btnexit.Name = "btnexit"
@@ -647,7 +654,7 @@ Partial Class MainForm
         ' 
         Label1.Anchor = AnchorStyles.Top
         Label1.AutoSize = True
-        Label1.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
+        Label1.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
         Label1.Location = New Point(260, 14)
         Label1.Name = "Label1"
         Label1.Size = New Size(471, 54)
@@ -725,7 +732,7 @@ Partial Class MainForm
         ' lbltotalbooks
         ' 
         lbltotalbooks.BackColor = Color.Transparent
-        lbltotalbooks.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lbltotalbooks.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         lbltotalbooks.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         lbltotalbooks.Location = New Point(148, 11)
         lbltotalbooks.Name = "lbltotalbooks"
@@ -763,8 +770,8 @@ Partial Class MainForm
         tbl_paneldash.Location = New Point(27, 39)
         tbl_paneldash.Name = "tbl_paneldash"
         tbl_paneldash.RowCount = 2
-        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0F))
-        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0F))
+        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50F))
+        tbl_paneldash.RowStyles.Add(New RowStyle(SizeType.Percent, 50F))
         tbl_paneldash.Size = New Size(851, 246)
         tbl_paneldash.TabIndex = 0
         ' 
@@ -1142,7 +1149,7 @@ Partial Class MainForm
         btnnotif.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
         btnnotif.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
         btnnotif.FillColor = Color.Transparent
-        btnnotif.Font = New Font("Segoe UI Emoji", 12.0F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
+        btnnotif.Font = New Font("Segoe UI Emoji", 12F, FontStyle.Regular, GraphicsUnit.Point, CByte(0))
         btnnotif.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         btnnotif.Location = New Point(6, 4)
         btnnotif.Name = "btnnotif"
@@ -1192,7 +1199,7 @@ Partial Class MainForm
         ' 
         ' MainForm
         ' 
-        AutoScaleDimensions = New SizeF(7.0F, 15.0F)
+        AutoScaleDimensions = New SizeF(7F, 15F)
         AutoScaleMode = AutoScaleMode.Font
         ClientSize = New Size(1015, 515)
         ControlBox = False
@@ -1333,5 +1340,6 @@ Partial Class MainForm
     Friend WithEvents InboxToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents btnnotif As Guna.UI2.WinForms.Guna2Button
     Friend WithEvents lblnotifcount As Label
+    Friend WithEvents BorrowingBookLimitToolStripMenuItem As ToolStripMenuItem
 
 End Class

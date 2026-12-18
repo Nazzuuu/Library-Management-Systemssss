@@ -2000,4 +2000,7 @@ Public Class MainForm
         Cursor = Cursors.Default
     End Sub
 
+    Private Sub BorrowingBookLimitToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles BorrowingBookLimitToolStripMenuItem.Click
+        BorrowingLimit.ShowDialog()
+    End Sub
 End Class

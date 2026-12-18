@@ -15,61 +15,28 @@ Public Class LibraryCardPreview
 
     Private WithEvents pd As New PrintDocument()
 
+    Public Property AutoCloseAfterPrint As Boolean = False
 
-    ' ============================================================
-    ' EXPOSE THE RENDERED CARD IMAGE
-    '
-    ' Lets other forms (e.g. reprintlibrarycard.vb) reuse this
-    ' exact same rendered bitmap - same panel, same fonts, same
-    ' colors, same barcode placement - so a reprinted card looks
-    ' IDENTICAL to the one produced here, instead of being redrawn
-    ' from scratch with different code/fonts elsewhere.
-    ' ============================================================
     Public ReadOnly Property RenderedCardImage As Image
         Get
             Return _imageToPrint
         End Get
     End Property
 
-    ' ============================================================
-    ' PRINTING STATE
-    ' ============================================================
     Private isPrinting As Boolean = False
 
-
-    ' ============================================================
-    ' LIBRARY CARD PHYSICAL SIZE
-    '
-    ' 100 mm x 140 mm
-    ' ============================================================
     Private Const CARD_WIDTH_HUNDREDTH_INCH As Integer = 394
     Private Const CARD_HEIGHT_HUNDREDTH_INCH As Integer = 551
 
-
-    ' ============================================================
-    ' CARD POSITION
-    '
-    ' X MUST NOT BE CHANGED.
-    '
-    ' Negative X = LEFT
-    ' Positive X = RIGHT
-    '
-    ' Negative Y = UP
-    ' Positive Y = DOWN
-    ' ============================================================
     Private Const CARD_OFFSET_X As Integer = -8
     Private Const CARD_OFFSET_Y As Integer = -325
 
 
-    ' ============================================================
-    ' BOTTOM BORDER PROTECTION
-    ' ============================================================
+
     Private Const BOTTOM_BORDER_SAFETY As Integer = 8
 
 
-    ' ============================================================
-    ' LOAD LIBRARY CARD
-    ' ============================================================
+
     Public Sub LoadPreview(
         borrowerType As String,
         img As Image,
@@ -83,9 +50,7 @@ Public Class LibraryCardPreview
 
         Try
 
-            ' ----------------------------------------------------
-            ' CLEAN FULL NAME
-            ' ----------------------------------------------------
+
             If Not String.IsNullOrWhiteSpace(fullname) Then
 
                 Try
@@ -114,10 +79,6 @@ Public Class LibraryCardPreview
 
             End If
 
-
-            ' ----------------------------------------------------
-            ' DEFAULT VALUES
-            ' ----------------------------------------------------
             fullname =
                 If(
                     String.IsNullOrWhiteSpace(fullname),
@@ -161,9 +122,6 @@ Public Class LibraryCardPreview
                     strand)
 
 
-            ' ----------------------------------------------------
-            ' SET LABELS
-            ' ----------------------------------------------------
             lblfullname.Text = fullname
             lbllrnsu.Text = lrn
             lbldepartment.Text = department
@@ -173,9 +131,6 @@ Public Class LibraryCardPreview
             lblstrand.Text = strand
 
 
-            ' ----------------------------------------------------
-            ' BORROWER PHOTO
-            ' ----------------------------------------------------
             If img IsNot Nothing Then
 
                 If PictureBox1.Image IsNot Nothing Then
@@ -196,9 +151,6 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ----------------------------------------------------
-            ' GENERATE BARCODE
-            ' ----------------------------------------------------
             Try
 
                 If PictureBox2.Image IsNot Nothing Then
@@ -344,14 +296,10 @@ Public Class LibraryCardPreview
 
             Catch
 
-                ' Continue without barcode if generation fails.
 
             End Try
 
 
-            ' ----------------------------------------------------
-            ' PREPARE CARD IMAGE
-            ' ----------------------------------------------------
             Try
 
                 If _imageToPrint IsNot Nothing Then
@@ -383,29 +331,14 @@ Public Class LibraryCardPreview
 
         Catch
 
-            ' Do not crash application from preview loading.
 
         End Try
 
     End Sub
 
 
-    ' ============================================================
-    ' DIRECT PRINT
-    '
-    ' NOTE:
-    ' This is now an ASYNC SUB. It shows a "Printing..." dialog
-    ' right before sending the job to the printer, and only
-    ' shows the success message once Windows reports that the
-    ' print job has actually left the print queue (i.e. the
-    ' paper has physically finished printing), not just when it
-    ' has been handed off to the spooler.
-    ' ============================================================
     Public Async Sub PrintPreviewImage()
 
-        ' ========================================================
-        ' PREVENT DOUBLE PRINT
-        ' ========================================================
         If isPrinting Then
             Return
         End If
@@ -419,9 +352,6 @@ Public Class LibraryCardPreview
             isPrinting = True
 
 
-            ' ====================================================
-            ' MAKE SURE CARD IMAGE EXISTS
-            ' ====================================================
             If _imageToPrint Is Nothing Then
 
                 Try
@@ -455,9 +385,6 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' CAPTURE LATEST CARD
-            ' ====================================================
             Try
 
                 If _imageToPrint IsNot Nothing Then
@@ -500,9 +427,6 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' CONFIGURE PRINT DOCUMENT
-            ' ====================================================
             Try
 
                 pd.DocumentName =
@@ -520,23 +444,6 @@ Public Class LibraryCardPreview
             Catch
             End Try
 
-
-            ' ====================================================
-            ' WINDOWS PRINTER SELECTION
-            '
-            ' FIX:
-            ' UseEXDialog = True calls the MODERN Windows print
-            ' dialog, which runs in a SEPARATE OS process
-            ' (PrintDialogHost). This is a known WinForms issue
-            ' where the owner window (and sometimes the whole
-            ' app) gets minimized / hidden behind other windows
-            ' once that external process talks to the printer.
-            '
-            ' Switching to the CLASSIC print dialog
-            ' (UseEXDialog = False) avoids that external host
-            ' process entirely, so the owner window no longer
-            ' gets hidden.
-            ' ====================================================
             Using printDialog As New PrintDialog()
 
                 printDialog.Document = pd
@@ -546,24 +453,16 @@ Public Class LibraryCardPreview
                 printDialog.UseEXDialog = False
 
 
-                ' =================================================
-                ' SHOW PRINTER DIALOG
-                ' =================================================
                 Dim result As DialogResult =
                 printDialog.ShowDialog(Me)
 
 
-                ' =================================================
-                ' USER CANCELLED
-                ' =================================================
+
                 If result <> DialogResult.OK Then
                     Return
                 End If
 
 
-                ' =================================================
-                ' APPLY SELECTED PRINTER
-                ' =================================================
                 Try
 
                     pd.PrinterSettings =
@@ -585,9 +484,7 @@ Public Class LibraryCardPreview
                 End Try
 
 
-                ' =================================================
-                ' KEEP PORTRAIT
-                ' =================================================
+
                 Try
 
                     pd.DefaultPageSettings.Landscape =
@@ -597,13 +494,6 @@ Public Class LibraryCardPreview
                 End Try
 
 
-                ' =================================================
-                ' SHOW "PRINTING..." DIALOG
-                '
-                ' Shown right before the job is sent, so the user
-                ' sees feedback immediately instead of a silent
-                ' wait.
-                ' =================================================
                 Try
 
                     printingStatusForm =
@@ -619,15 +509,6 @@ Public Class LibraryCardPreview
 
                 End Try
 
-
-                ' =================================================
-                ' PRINT
-                '
-                ' NO MainForm.Hide()
-                ' NO Me.Hide()
-                ' NO MainForm.Show()
-                ' NO Owner.Show()
-                ' =================================================
                 Try
 
                     pd.Print()
@@ -653,15 +534,6 @@ Public Class LibraryCardPreview
             End Using
 
 
-            ' ====================================================
-            ' WAIT FOR THE PRINTER TO ACTUALLY FINISH
-            '
-            ' pd.Print() only means the document was handed to
-            ' the spooler - NOT that the paper has come out yet.
-            ' We poll the Windows print queue (WMI) until this
-            ' job is no longer listed, which means the printer
-            ' has finished physically printing it.
-            ' ====================================================
             Dim printerNameForWait As String =
                 pd.PrinterSettings.PrinterName
 
@@ -677,16 +549,6 @@ Public Class LibraryCardPreview
             printingStatusForm = Nothing
 
 
-            ' ====================================================
-            ' SAVE TO reprint_tbl
-            '
-            ' Logged only AFTER the print job has actually
-            ' finished, so we never save a record for a card
-            ' that failed to print. A failure here does not
-            ' block the success message - the card DID print;
-            ' the user is just warned that the reprint log entry
-            ' was not saved.
-            ' ====================================================
             Try
 
                 SaveReprintRecord()
@@ -695,12 +557,6 @@ Public Class LibraryCardPreview
             End Try
 
 
-            ' ====================================================
-            ' SUCCESS MESSAGE
-            '
-            ' Only reached AFTER the print job has finished
-            ' (paper is out of the printer).
-            ' ====================================================
             MessageBox.Show(
             "Library Card successfully printed!",
             "Print Successful",
@@ -722,36 +578,26 @@ Public Class LibraryCardPreview
 
         Finally
 
-            ' ====================================================
-            ' MAKE SURE THE PRINTING DIALOG NEVER GETS STUCK ON
-            ' SCREEN, NO MATTER HOW THIS SUB EXITED.
-            ' ====================================================
+
             CloseFormSafely(printingStatusForm)
             printingStatusForm = Nothing
 
 
-            ' ====================================================
-            ' RESET PRINTING STATE
-            ' ====================================================
             isPrinting = False
 
 
-            ' ====================================================
-            ' FIX:
-            ' RESTORE THIS FORM AND MAINFORM VISIBILITY.
-            '
-            ' Using BeginInvoke queues the restore AFTER the
-            ' current message pump cycle, giving Windows time to
-            ' finish whatever it was doing with the print/dialog
-            ' process before we force the windows back to
-            ' visible/foreground. Running this synchronously
-            ' right away is what previously made the restore
-            ' unreliable (race condition with the dialog process
-            ' releasing the window).
-            ' ====================================================
             Try
 
                 RestoreFormsAfterPrint()
+
+            Catch
+            End Try
+
+            Try
+
+                If AutoCloseAfterPrint Then
+                    CloseSelfAfterPrint()
+                End If
 
             Catch
             End Try
@@ -761,26 +607,42 @@ Public Class LibraryCardPreview
     End Sub
 
 
-    ' ============================================================
-    ' SAVE REPRINT RECORD
-    '
-    ' Inserts the just-printed card's info into reprint_tbl so it
-    ' can later be searched and reprinted from
-    ' reprintlibrarycard.vb. Reads directly from the labels/photo
-    ' that are already showing on this preview, so it always
-    ' matches exactly what was printed.
-    '
-    ' FIX:
-    ' The photo used to be saved as a raw, uncompressed PNG,
-    ' which can easily be several megabytes. MySQL rejects the
-    ' whole INSERT once the statement (photo included) is bigger
-    ' than the server's max_allowed_packet setting, which is what
-    ' caused "Packets larger than max_allowed_packet are not
-    ' allowed." The photo is now resized and re-encoded as a
-    ' compact JPEG (see CompressPhotoForStorage / EncodeAsJpeg
-    ' below) before it is sent to the database, so it reliably
-    ' fits and the record - photo included - actually gets saved.
-    ' ============================================================
+    Private Sub CloseSelfAfterPrint()
+
+        Try
+
+            If Me.IsDisposed OrElse Me.Disposing Then
+                Return
+            End If
+
+            If Me.IsHandleCreated Then
+
+                Me.BeginInvoke(
+                    New Action(
+                        Sub()
+
+                            Try
+
+                                If Not Me.IsDisposed Then
+                                    Me.Close()
+                                End If
+
+                            Catch
+                            End Try
+
+                        End Sub))
+
+            Else
+
+                Me.Close()
+
+            End If
+
+        Catch
+        End Try
+
+    End Sub
+
     Private Sub SaveReprintRecord()
 
         Try
@@ -873,24 +735,6 @@ Public Class LibraryCardPreview
     End Sub
 
 
-    ' ============================================================
-    ' COMPRESS PHOTO BEFORE SAVING TO DATABASE
-    '
-    ' FIX FOR: "Packets larger than max_allowed_packet are not
-    ' allowed."
-    '
-    ' The photo captured/uploaded can be several megabytes as a
-    ' raw PNG. MySQL rejects the INSERT once the packet (the
-    ' whole SQL statement, photo included) is bigger than the
-    ' server's max_allowed_packet setting.
-    '
-    ' This resizes the photo down to a reasonable ID-photo size
-    ' and re-encodes it as a JPEG at a modest quality, then keeps
-    ' shrinking it further (smaller dimension, lower quality) if
-    ' it is still too big, until it comfortably fits under
-    ' maxBytes. This guarantees the INSERT will not fail on photo
-    ' size again, no matter how large the original image is.
-    ' ============================================================
     Private Function CompressPhotoForStorage(
         img As Image,
         Optional maxBytes As Integer = 500000) As Byte()
@@ -921,7 +765,6 @@ Public Class LibraryCardPreview
                     Return result
                 End If
 
-                ' Still too big - shrink further and try again.
                 If quality > 30L Then
 
                     quality -= 15L
@@ -941,10 +784,6 @@ Public Class LibraryCardPreview
 
             End While
 
-            ' Return whatever was last produced, even if it is
-            ' still above maxBytes - better than losing the photo
-            ' entirely, and it is still far smaller than the
-            ' original PNG.
             Return result
 
         Catch
@@ -955,10 +794,6 @@ Public Class LibraryCardPreview
 
     End Function
 
-
-    ' ============================================================
-    ' RESIZE + JPEG-ENCODE AN IMAGE
-    ' ============================================================
     Private Function EncodeAsJpeg(
         img As Image,
         maxDimension As Integer,
@@ -1036,14 +871,6 @@ Public Class LibraryCardPreview
     End Function
 
 
-    ' ============================================================
-    ' CREATE "PRINTING..." STATUS DIALOG
-    '
-    ' Built entirely in code so no extra designer form needs to
-    ' be added to the project. Modeless (Show, not ShowDialog),
-    ' no close/minimize/maximize buttons so the user can't
-    ' dismiss it early.
-    ' ============================================================
     Private Function CreatePrintingStatusForm() As Form
 
         Dim frm As New Form()
@@ -1095,10 +922,6 @@ Public Class LibraryCardPreview
 
     End Function
 
-
-    ' ============================================================
-    ' SAFELY CLOSE AND DISPOSE A FORM
-    ' ============================================================
     Private Sub CloseFormSafely(f As Form)
 
         Try
@@ -1117,19 +940,6 @@ Public Class LibraryCardPreview
     End Sub
 
 
-    ' ============================================================
-    ' WAIT UNTIL THE PRINT JOB HAS ACTUALLY FINISHED
-    '
-    ' pd.Print() returns as soon as the document is spooled -
-    ' the printer may still be physically printing for several
-    ' seconds after that. This polls the Windows print queue
-    ' (Win32_PrintJob via WMI) for the given printer/document
-    ' until the matching job is no longer listed, which means
-    ' the printer is done with it.
-    '
-    ' Requires a reference to System.Management.dll
-    ' (Project > Add Reference > Assemblies > System.Management).
-    ' ============================================================
     Private Function WaitForPrintJobCompletionAsync(
         printerName As String,
         documentName As String) As Task(Of Boolean)
@@ -1159,8 +969,6 @@ Public Class LibraryCardPreview
                     Dim notFoundStreak As Integer = 0
 
 
-                    ' Give the spooler a moment to register the
-                    ' job before the first check.
                     Threading.Thread.Sleep(500)
 
 
@@ -1218,9 +1026,6 @@ Public Class LibraryCardPreview
 
                         Catch
 
-                            ' WMI query failed (e.g. permissions,
-                            ' service unavailable) - don't hang
-                            ' the user, assume it's done.
                             Return True
 
                         End Try
@@ -1235,19 +1040,14 @@ Public Class LibraryCardPreview
 
                             If jobSeenAtLeastOnce Then
 
-                                ' Job existed before and is now
-                                ' gone from the queue - finished
-                                ' printing.
+
                                 Return True
 
                             Else
 
                                 notFoundStreak += 1
 
-                                ' Never saw the job after a few
-                                ' checks - it most likely already
-                                ' finished before we could catch
-                                ' it (small/fast document).
+
                                 If notFoundStreak >= 3 Then
 
                                     Return True
@@ -1266,8 +1066,6 @@ Public Class LibraryCardPreview
                     End While
 
 
-                    ' Timeout reached - don't block the user
-                    ' forever waiting on the queue.
                     Return True
 
                 Catch
@@ -1281,17 +1079,12 @@ Public Class LibraryCardPreview
     End Function
 
 
-    ' ============================================================
-    ' RESTORE FORM VISIBILITY AFTER PRINTING
-    ' ============================================================
     Private Sub RestoreFormsAfterPrint()
 
         Dim restoreAction As Action =
             Sub()
 
-                ' --------------------------------------------
-                ' RESTORE THIS FORM (LibraryCardPreview)
-                ' --------------------------------------------
+
                 Try
 
                     If Not Me.IsDisposed Then
@@ -1310,9 +1103,6 @@ Public Class LibraryCardPreview
                 End Try
 
 
-                ' --------------------------------------------
-                ' RESTORE MAINFORM
-                ' --------------------------------------------
                 Try
 
                     Dim mf =
@@ -1340,10 +1130,7 @@ Public Class LibraryCardPreview
                 End Try
 
 
-                ' --------------------------------------------
-                ' BRING THIS FORM BACK ON TOP LAST
-                ' SO THE PREVIEW STAYS THE ACTIVE WINDOW.
-                ' --------------------------------------------
+
                 Try
 
                     If Not Me.IsDisposed Then
@@ -1359,11 +1146,10 @@ Public Class LibraryCardPreview
 
         If Me.IsHandleCreated Then
 
-            ' Queue after current message cycle finishes.
+
             Me.BeginInvoke(restoreAction)
 
-            ' Extra safety net: some printer/dialog hosts release
-            ' the window a moment later, so re-check shortly after.
+
             Dim safetyTimer As New Timer()
             safetyTimer.Interval = 400
 
@@ -1391,9 +1177,6 @@ Public Class LibraryCardPreview
     End Sub
 
 
-    ' ============================================================
-    ' OPTIONAL CUSTOM CARD SIZE HELPER
-    ' ============================================================
     Private Function CreateCardPaperSize() As PaperSize
 
         Return New PaperSize(
@@ -1404,9 +1187,6 @@ Public Class LibraryCardPreview
     End Function
 
 
-    ' ============================================================
-    ' PRINT PAGE
-    ' ============================================================
     Private Sub pd_PrintPage(
         sender As Object,
         e As PrintPageEventArgs) Handles pd.PrintPage
@@ -1423,19 +1203,12 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' REQUESTED CARD SIZE
-            ' ====================================================
             Dim requestedCardWidth As Integer =
                 CARD_WIDTH_HUNDREDTH_INCH
 
             Dim requestedCardHeight As Integer =
                 CARD_HEIGHT_HUNDREDTH_INCH
 
-
-            ' ====================================================
-            ' ACTUAL PAGE SIZE
-            ' ====================================================
             Dim pageWidth As Integer =
                 e.PageBounds.Width
 
@@ -1450,10 +1223,6 @@ Public Class LibraryCardPreview
 
             End If
 
-
-            ' ====================================================
-            ' PRINTER HARD MARGINS
-            ' ====================================================
             Dim hardMarginX As Integer = 0
             Dim hardMarginY As Integer = 0
 
@@ -1477,16 +1246,8 @@ Public Class LibraryCardPreview
 
             End Try
 
-
-            ' ====================================================
-            ' GENERAL SAFETY
-            ' ====================================================
             Dim safety As Integer = 5
 
-
-            ' ====================================================
-            ' PRINTABLE AREA
-            ' ====================================================
             Dim printableLeft As Integer =
                 Math.Max(
                     0,
@@ -1515,9 +1276,6 @@ Public Class LibraryCardPreview
                     safety)
 
 
-            ' ====================================================
-            ' VALIDATE PRINTABLE AREA
-            ' ====================================================
             If printableRight <= printableLeft OrElse
                printableBottom <= printableTop Then
 
@@ -1539,9 +1297,6 @@ Public Class LibraryCardPreview
                 printableTop
 
 
-            ' ====================================================
-            ' CARD SIZE
-            ' ====================================================
             Dim finalWidth As Integer =
                 requestedCardWidth
 
@@ -1549,9 +1304,7 @@ Public Class LibraryCardPreview
                 requestedCardHeight
 
 
-            ' ====================================================
-            ' AUTO-SHRINK IF PAPER IS TOO SMALL
-            ' ====================================================
+
             If finalWidth > printableWidth OrElse
                finalHeight > printableHeight Then
 
@@ -1591,11 +1344,7 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' CENTER
-            '
-            ' X CENTERING IS LEFT AS BEFORE.
-            ' ====================================================
+
             Dim drawX As Integer =
                 printableLeft +
                 CInt(
@@ -1614,36 +1363,11 @@ Public Class LibraryCardPreview
                         2.0))
 
 
-            ' ====================================================
-            ' APPLY USER'S POSITION
-            '
-            ' X = -8
-            ' Y = -325
-            ' ====================================================
             drawX += CARD_OFFSET_X
             drawY += CARD_OFFSET_Y
 
 
-            ' ====================================================
-            ' BOTTOM BORDER FIX
-            '
-            ' IMPORTANT:
-            '
-            ' DO NOT CUT finalHeight.
-            '
-            ' The previous code reduced finalHeight directly.
-            ' That could make the bottom portion appear cut or
-            ' make the bottom border / fourth line disappear.
-            '
-            ' Instead, if the card reaches the bottom printable
-            ' limit, SCALE THE WHOLE CARD proportionally.
-            '
-            ' This keeps:
-            '   - all four lines
-            '   - bottom border
-            '   - top position
-            '   - correct aspect ratio
-            ' ====================================================
+
             Dim availableBottom As Integer =
                 printableBottom -
                 BOTTOM_BORDER_SAFETY
@@ -1687,11 +1411,6 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' IMPORTANT:
-            '
-            ' DO NOT CHANGE X POSITION AFTER THIS.
-            ' ====================================================
             If drawX < printableLeft Then
 
                 drawX =
@@ -1709,10 +1428,6 @@ Public Class LibraryCardPreview
 
             End If
 
-
-            ' ====================================================
-            ' Y TOP PROTECTION
-            ' ====================================================
             If drawY < 0 Then
 
                 drawY = 0
@@ -1720,19 +1435,7 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' FINAL BOTTOM SAFETY
-            '
-            ' IMPORTANT:
-            '
-            ' WE DO NOT SHRINK finalHeight HERE.
-            '
-            ' If the proportional scaling above worked, the
-            ' entire card already fits.
-            '
-            ' This fallback only handles an extremely unusual
-            ' printer page condition.
-            ' ====================================================
+
             If drawY + finalHeight >
                printableBottom Then
 
@@ -1782,9 +1485,7 @@ Public Class LibraryCardPreview
             End If
 
 
-            ' ====================================================
-            ' HIGH QUALITY PRINTING
-            ' ====================================================
+
             e.Graphics.InterpolationMode =
                 InterpolationMode.HighQualityBicubic
 
@@ -1801,9 +1502,7 @@ Public Class LibraryCardPreview
                 TextRenderingHint.ClearTypeGridFit
 
 
-            ' ====================================================
-            ' DESTINATION RECTANGLE
-            ' ====================================================
+
             Dim destinationRect As New Rectangle(
                 drawX,
                 drawY,
@@ -1811,9 +1510,6 @@ Public Class LibraryCardPreview
                 finalHeight)
 
 
-            ' ====================================================
-            ' WHITE BACKGROUND
-            ' ====================================================
             Using whiteBrush As New SolidBrush(
                 Color.White)
 
@@ -1824,9 +1520,7 @@ Public Class LibraryCardPreview
             End Using
 
 
-            ' ====================================================
-            ' SOURCE RECTANGLE
-            ' ====================================================
+
             Dim sourceRect As New Rectangle(
                 0,
                 0,
@@ -1834,13 +1528,6 @@ Public Class LibraryCardPreview
                 _imageToPrint.Height)
 
 
-            ' ====================================================
-            ' DRAW ENTIRE CARD
-            '
-            ' ENTIRE IMAGE IS DRAWN.
-            '
-            ' No bottom cropping.
-            ' ====================================================
             e.Graphics.DrawImage(
                 _imageToPrint,
                 destinationRect,
@@ -1848,11 +1535,6 @@ Public Class LibraryCardPreview
                 GraphicsUnit.Pixel)
 
 
-            ' ====================================================
-            ' INNER BORDER
-            '
-            ' Draw border INSIDE the card.
-            ' ====================================================
             Dim borderInset As Integer = 3
 
 
@@ -1888,10 +1570,6 @@ Public Class LibraryCardPreview
 
             End If
 
-
-            ' ====================================================
-            ' ONE PAGE ONLY
-            ' ====================================================
             e.HasMorePages = False
 
 
@@ -1913,9 +1591,6 @@ Public Class LibraryCardPreview
     End Sub
 
 
-    ' ============================================================
-    ' RENDER PANEL TO BITMAP
-    ' ============================================================
     Private Function RenderPanelToBitmap(
         p As Control) As Bitmap
 
@@ -1926,11 +1601,6 @@ Public Class LibraryCardPreview
         End If
 
 
-        ' ========================================================
-        ' METHOD 1
-        '
-        ' Capture actual displayed panel.
-        ' ========================================================
         Try
 
             If p.IsHandleCreated AndAlso
@@ -1975,11 +1645,7 @@ Public Class LibraryCardPreview
         End Try
 
 
-        ' ========================================================
-        ' METHOD 2
-        '
-        ' Draw controls directly to bitmap.
-        ' ========================================================
+
         Try
 
             Dim bmp As New Bitmap(
@@ -2142,9 +1808,7 @@ Public Class LibraryCardPreview
                         End Try
 
 
-                        ' ----------------------------------------
-                        ' TRY TEXT PROPERTY
-                        ' ----------------------------------------
+
                         Try
 
                             Dim textProp =
@@ -2220,9 +1884,7 @@ Public Class LibraryCardPreview
                     End Sub
 
 
-                ' ------------------------------------------------
-                ' DRAW PANEL CHILDREN
-                ' ------------------------------------------------
+
                 For Each child As Control In
                     p.Controls
 
@@ -2249,18 +1911,12 @@ Public Class LibraryCardPreview
     End Function
 
 
-    ' ============================================================
-    ' FORM LOAD
-    ' ============================================================
+
     Private Sub LibraryCardPreview_Load(
         sender As Object,
         e As EventArgs) Handles MyBase.Load
 
-        ' Intentionally empty.
-        '
-        ' NO Me.Hide()
-        ' NO Me.Close()
-        ' NO Application.Exit()
+
 
     End Sub
 

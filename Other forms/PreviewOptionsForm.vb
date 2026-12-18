@@ -53,10 +53,10 @@ Public Class PreviewOptionsForm
         Dim dlg As New PreviewOptionsForm(message)
         Try
             If owner IsNot Nothing Then
-                ' position dialog outside to the left of the owner window
+
                 Dim desiredX As Integer = owner.Location.X - dlg.Width - 20
                 Dim screenBounds As Rectangle = Screen.FromControl(owner).WorkingArea
-                ' ensure dialog stays visible on screen
+
                 Dim x As Integer = If(desiredX < screenBounds.Left + 10, screenBounds.Left + 10, desiredX)
                 Dim y As Integer = owner.Location.Y + Math.Max(20, (owner.Height - dlg.Height) \ 2)
                 dlg.StartPosition = FormStartPosition.Manual
@@ -71,9 +71,7 @@ Public Class PreviewOptionsForm
         End Try
     End Function
 
-    ' Ensure Load event exists to match any designer or serialized event hookups.
     Private Sub PreviewOptionsForm_Load(sender As Object, e As EventArgs) Handles MyBase.Load
-        ' Intentionally left blank - prevents "Method 'PreviewOptionsForm_Load' not found" errors
-        ' when the form instance gets created and the Load event is wired from designer/resx.
+
     End Sub
 End Class

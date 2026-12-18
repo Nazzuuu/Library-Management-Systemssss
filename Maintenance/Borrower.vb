@@ -16,7 +16,7 @@ Public Class Borrower
     Private isBackspacing As Boolean = False
 
     Private isEditMode As Boolean = False
-    Private editSnapshot As String = "" ' ADDED
+    Private editSnapshot As String = ""
     Private editingID As Integer = 0
     Private oldBorrowerTypeVal As String = ""
     Private oldFirstNameVal As String = ""
@@ -188,6 +188,13 @@ Public Class Borrower
 
     Private Sub btnexport_Click(sender As Object, e As EventArgs) Handles btnexport.Click
         Try
+            ' ===== UPDATED: ipapakita muna ang Import Guide (format ng Excel na kailangang sundin) bago lumabas ang file dialog.
+            Using guide As New ImportGuide()
+                If guide.ShowDialog() <> DialogResult.OK Then
+                    Return
+                End If
+            End Using
+
             Using ofd As New OpenFileDialog()
 
                 ofd.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)

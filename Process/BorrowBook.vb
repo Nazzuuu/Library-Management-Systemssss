@@ -43,6 +43,10 @@ Public Class BorrowBook
 
     Private Const AUTO_REFRESH_MS As Integer = 2000
 
+    ' ===== UPDATED: fallback lang ito kapag walang record / error sa borrowing_limit_tbl (Borrowing Limit Maintenance).
+    Private Const DEFAULT_STUDENT_LIMIT As Integer = 3
+    Private Const DEFAULT_TEACHER_LIMIT As Integer = 5
+
     Private maxBooks As Integer = 0
     Private borrowedToday As Integer = 0
     Private ReadOnly selectedBooks As New Dictionary(Of String, Dictionary(Of String, Object))
@@ -59,6 +63,7 @@ Public Class BorrowBook
     Private isRefreshingBooks As Boolean = False
     Private isRefreshingAvailable As Boolean = False
     Private isRefreshingState As Boolean = False
+    Private isRefreshingLimit As Boolean = False
     Private booksLoadVersion As Integer = 0
     Private availLoadVersion As Integer = 0
 
@@ -90,7 +95,27 @@ Public Class BorrowBook
     End Sub
 
     Private Sub BorrowBook_VisibleChanged(sender As Object, e As EventArgs) Handles MyBase.VisibleChanged
-        If Me.Visible Then ApplyViewLinkAccess()
+        If Me.Visible Then
+            ApplyViewLinkAccess()
+            RefreshMaxBooksNow()
+        End If
+    End Sub
+
+    ' ===== UPDATED: agad na nag-a-update ng limit (tinatawag pag nag-visible ulit ang form, at pag nag-save sa Borrowing Limit Maintenance)
+    Public Sub RefreshMaxBooksNow()
+        Try
+            If maxBooks = 0 Then Return
+
+            Dim typeText As String = If(rbstudent.Checked, "Student", "Teacher")
+            Dim latest As Integer = GetBorrowLimit(typeText)
+            If latest = maxBooks Then Return
+
+            maxBooks = latest
+            UpdateSelectLabel()
+            If selectedBooks.Count > RemainingBooks() Then ClearSelectedBooks()
+        Catch ex As Exception
+            Debug.WriteLine("Refresh limit error: " & ex.Message)
+        End Try
     End Sub
 
     Private Sub BorrowBook_Disposed(sender As Object, e As EventArgs) Handles MyBase.Disposed
@@ -193,7 +218,12 @@ Public Class BorrowBook
 
     Private Async Sub StateTimer_Tick(sender As Object, e As EventArgs)
         If isRefreshingState OrElse Me.IsDisposed OrElse Not Me.Visible Then Return
-        If maxBooks = 0 OrElse txtname.Text.Trim() = "" Then Return
+        If maxBooks = 0 Then Return
+
+        Await RefreshMaxBooksAsync()
+        If Me.IsDisposed Then Return
+
+        If txtname.Text.Trim() = "" Then Return
 
         Dim idType As String = If(rbstudent.Checked, "LRN", "EmployeeNo")
         Dim id As String = If(rbstudent.Checked, txtlrnsu.Text.Trim(), txtemployee.Text.Trim())
@@ -577,17 +607,65 @@ Public Class BorrowBook
         ApplyBorrowerType()
     End Sub
 
+    ' ===== UPDATED: kinukuha na sa borrowing_limit_tbl (Borrowing Limit Maintenance) ang limit.
+    Private Function GetBorrowLimit(ByVal borrowerType As String) As Integer
+
+        Dim isTeacher As Boolean = String.Equals(borrowerType, "Teacher", StringComparison.OrdinalIgnoreCase)
+        Dim fallback As Integer = If(isTeacher, DEFAULT_TEACHER_LIMIT, DEFAULT_STUDENT_LIMIT)
+
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+                Using cmd As New MySqlCommand("SELECT `MaxBooks` FROM `borrowing_limit_tbl` WHERE `Borrower` = @Borrower LIMIT 1", con)
+                    cmd.Parameters.AddWithValue("@Borrower", If(isTeacher, "Teacher", "Student"))
+                    Dim obj As Object = cmd.ExecuteScalar()
+                    If obj IsNot Nothing AndAlso Not IsDBNull(obj) Then
+                        Dim v As Integer
+                        If Integer.TryParse(obj.ToString(), v) AndAlso v > 0 Then
+                            Return v
+                        End If
+                    End If
+                End Using
+            End Using
+        Catch
+        End Try
+
+        Return fallback
+    End Function
+
+    ' Auto-update ng limit (kapag nag-save sa Borrowing Limit Maintenance habang naka-open ang form na ito)
+    Private Async Function RefreshMaxBooksAsync() As Task
+        If isRefreshingLimit OrElse maxBooks = 0 Then Return
+
+        isRefreshingLimit = True
+        Try
+            Dim typeText As String = If(rbstudent.Checked, "Student", "Teacher")
+            Dim latest As Integer = Await Task.Run(Function() GetBorrowLimit(typeText))
+
+            If Me.IsDisposed Then Return
+            If maxBooks = 0 OrElse latest = maxBooks Then Return
+
+            maxBooks = latest
+            UpdateSelectLabel()
+            If selectedBooks.Count > RemainingBooks() Then ClearSelectedBooks()
+        Catch ex As Exception
+            Debug.WriteLine("Auto refresh (limit) error: " & ex.Message)
+        Finally
+            isRefreshingLimit = False
+        End Try
+    End Function
+
     Private Sub ApplyBorrowerType()
         If rbstudent.Checked Then
             txtlrnsu.Enabled = True
             txtemployee.Enabled = False
             txtemployee.Clear()
-            maxBooks = 3
+            maxBooks = GetBorrowLimit("Student")
         ElseIf rbteacher.Checked Then
             txtemployee.Enabled = True
             txtlrnsu.Enabled = False
             txtlrnsu.Clear()
-            maxBooks = 5
+            maxBooks = GetBorrowLimit("Teacher")
         Else
             txtlrnsu.Enabled = False
             txtemployee.Enabled = False
