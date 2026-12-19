@@ -396,6 +396,7 @@ Public Class MainForm
         Panel_dash.Controls.Remove(Returning)
         Panel_dash.Controls.Remove(AuditTrail)
         Panel_dash.Controls.Remove(ReportsForm)
+        Panel_dash.Controls.Remove(BorrowBook)
 
         Panel_User.Show()
 
@@ -440,6 +441,7 @@ Public Class MainForm
         Panel_dash.Controls.Remove(AuditTrail)
         Panel_dash.Controls.Remove(ReportsForm)
         Panel_dash.Controls.Remove(LibraryCard)
+        Panel_dash.Controls.Remove(BorrowBook)
 
 
         If lumabasna = False Then

@@ -42,8 +42,6 @@ Public Class BorrowBook
     Private Const SHOW_SKIPPED_COLUMNS_NOTE As Boolean = False
 
     Private Const AUTO_REFRESH_MS As Integer = 2000
-
-    ' ===== UPDATED: fallback lang ito kapag walang record / error sa borrowing_limit_tbl (Borrowing Limit Maintenance).
     Private Const DEFAULT_STUDENT_LIMIT As Integer = 3
     Private Const DEFAULT_TEACHER_LIMIT As Integer = 5
 
@@ -97,6 +95,7 @@ Public Class BorrowBook
     Private Sub BorrowBook_VisibleChanged(sender As Object, e As EventArgs) Handles MyBase.VisibleChanged
         If Me.Visible Then
             ApplyViewLinkAccess()
+            ApplyStudentLoginRestriction()
             RefreshMaxBooksNow()
         End If
     End Sub
@@ -348,6 +347,34 @@ Public Class BorrowBook
         view_link.Visible = IsBorrowerRole()
     End Sub
 
+    Private Function IsStudentBorrowerLogin() As Boolean
+        Return IsBorrowerRole() AndAlso
+               String.Equals(GlobalVarsModule.CurrentBorrowerType, "Student", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+
+    Private Sub ApplyStudentLoginRestriction()
+        Try
+            If IsStudentBorrowerLogin() Then
+
+
+                If rbteacher.Checked = False Then
+                    rbstudent.Checked = True
+                End If
+
+                rbteacher.Enabled = False
+                txtemployee.Enabled = False
+
+            Else
+
+                rbteacher.Enabled = True
+
+            End If
+        Catch ex As Exception
+            Debug.WriteLine("Student login restriction error: " & ex.Message)
+        End Try
+    End Sub
+
 
     Private Function FetchSelectBooksData() As DataTable
         Dim titles As New List(Of String)
@@ -356,9 +383,15 @@ Public Class BorrowBook
         Using con As New MySqlConnection(GlobalVarsModule.connectionString)
             con.Open()
 
+            ' ===== FIX: ang mga libro na 0 na ang total Quantity sa acquisition_tbl
+            ' ay hindi na isasama sa listahan ng mapipili (DataGridView2).
             Dim titleSql As String =
                 $"SELECT DISTINCT TRIM(`{ACC_TITLE_COL}`) FROM `{ACC_TABLE}` " &
-                $"WHERE TRIM(`{ACC_STATUS_COL}`) = @avail ORDER BY TRIM(`{ACC_TITLE_COL}`)"
+                $"WHERE TRIM(`{ACC_STATUS_COL}`) = @avail " &
+                $"AND TRIM(`{ACC_TITLE_COL}`) IN (" &
+                $"SELECT TRIM(`{ACQ_TITLE_COL}`) FROM `{ACQ_TABLE}` " &
+                $"GROUP BY TRIM(`{ACQ_TITLE_COL}`) HAVING SUM(`{ACQ_QTY_COL}`) > 0) " &
+                $"ORDER BY TRIM(`{ACC_TITLE_COL}`)"
 
             Using cmd As New MySqlCommand(titleSql, con)
                 cmd.Parameters.AddWithValue("@avail", ACC_AVAILABLE)
@@ -500,8 +533,24 @@ Public Class BorrowBook
                 cmdIns.ExecuteNonQuery()
             End Using
 
+            ' ===== FIX: i-sync ang Quantity (at DateAcquired) ng mga existing na libro mula sa acquisition_tbl.
+            ' Dati, nai-insert lang ang quantity noong unang beses at pinapababa lang kapag may nag-borrow,
+            ' kaya hindi tumataas / hindi sumusunod sa acquisition_tbl (hal. 4 sa acquisition pero 0 sa Borrow Book).
+            Dim syncSql As String =
+                $"UPDATE `{AVL_TABLE}` a " &
+                $"INNER JOIN (SELECT TRIM(`{ACQ_TITLE_COL}`) AS Title, SUM(`{ACQ_QTY_COL}`) AS Qty, MAX(`{ACQ_DATE_COL}`) AS DateAcq " &
+                $"FROM `{ACQ_TABLE}` GROUP BY TRIM(`{ACQ_TITLE_COL}`)) q ON TRIM(a.`{AVL_TITLE_COL}`) = q.Title " &
+                $"SET a.`{AVL_QTY_COL}` = q.Qty, a.`{AVL_DATE_COL}` = q.DateAcq " &
+                $"WHERE NOT (a.`{AVL_QTY_COL}` <=> q.Qty) OR NOT (a.`{AVL_DATE_COL}` <=> q.DateAcq)"
+
+            Using cmdSync As New MySqlCommand(syncSql, con)
+                cmdSync.ExecuteNonQuery()
+            End Using
+
+            ' ===== FIX: ang mga libro na 0 na ang Quantity ay hindi na ipapakita sa DataGridView1.
             Dim selectSql As String =
-                $"SELECT `{AVL_TITLE_COL}`, `{AVL_QTY_COL}`, `{AVL_DATE_COL}` FROM `{AVL_TABLE}` ORDER BY `{AVL_TITLE_COL}`"
+                $"SELECT `{AVL_TITLE_COL}`, `{AVL_QTY_COL}`, `{AVL_DATE_COL}` FROM `{AVL_TABLE}` " &
+                $"WHERE `{AVL_QTY_COL}` > 0 ORDER BY `{AVL_TITLE_COL}`"
 
             Using da As New MySqlDataAdapter(selectSql, con)
                 da.Fill(dt)
@@ -677,6 +726,8 @@ Public Class BorrowBook
         borrowedToday = 0
         UpdateSelectLabel()
         ClearSelectedBooks()
+
+        ApplyStudentLoginRestriction()
     End Sub
 
     Private Function RemainingBooks() As Integer

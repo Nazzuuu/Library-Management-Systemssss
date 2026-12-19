@@ -6,8 +6,11 @@ Public Class Returning
 
     Private IsLoadingTransaction As Boolean = False
     Private pausedByScan As Boolean = False
+    Private loadedFromHistory As Boolean = False
 
     Private Sub clear_details_only()
+
+        loadedFromHistory = False
 
         If DataGridView1.SelectedRows.Count > 0 Then
             DataGridView1.ClearSelection()
@@ -220,6 +223,50 @@ Public Class Returning
     End Sub
 
     Private Sub btnreturn_Click(sender As Object, e As EventArgs) Handles btnreturn.Click
+
+
+        If loadedFromHistory Then
+
+            Dim histTrans As String = txttransactionreceipt.Text.Trim()
+
+            If histTrans.Length > 12 Then
+                histTrans = histTrans.Substring(histTrans.Length - 12)
+            End If
+
+            Dim activeCount As Integer = 0
+
+            Try
+                Using chk As New MySqlConnection(GlobalVarsModule.connectionString)
+                    chk.Open()
+
+                    Using chkCmd As New MySqlCommand("SELECT COUNT(*) FROM `borrowing_tbl` WHERE `TransactionReceipt` = @transNo", chk)
+                        chkCmd.Parameters.AddWithValue("@transNo", histTrans)
+                        activeCount = Convert.ToInt32(chkCmd.ExecuteScalar())
+                    End Using
+                End Using
+            Catch ex As Exception
+                MessageBox.Show("Error checking the transaction: " & ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End Try
+
+            If activeCount = 0 Then
+                MessageBox.Show("All books in this transaction have already been returned." & Environment.NewLine & Environment.NewLine &
+                                "To change the status of a returned book, select the book and click [EDIT]. To return another transaction, scan its receipt.",
+                                "Transaction Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            txttransactionreceipt.Text = ""
+            txttransactionreceipt.Text = histTrans
+
+            MessageBox.Show("The remaining borrowed book(s) of this transaction have been loaded." & Environment.NewLine &
+                            "Please select the book (or 'All') and the status, then click [RETURN].",
+                            "Transaction Loaded", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Return
+
+        End If
+
         Dim TransactionNo As String = txttransactionreceipt.Text.Trim()
         Dim booksToReturn As New List(Of String)
         Dim bookStatus As String = "Normal"
@@ -228,7 +275,7 @@ Public Class Returning
         Dim borrowerStatus As String = "NOT PENALIZED"
 
 
-        ' Safety net: if walang napiling status pero overdue na, automatic i-set as Overdue
+
         If Not rboverdue.Checked AndAlso Not rbdamage.Checked AndAlso Not rblost.Checked Then
             AutoSetOverdueStatus()
         End If
@@ -355,10 +402,6 @@ Public Class Returning
                 insert_cmd.ExecuteNonQuery()
             End Using
 
-            ' ✨ FIX: pstudent_tbl talaga ang tamang table na ito (hindi penalty_tbl), pero ang mga tunay na column
-            '    nito ay ID, Borrower, TransactionNumber, Lrn, Name, DueDate, BookStatus, BorrowerStatus lang
-            '    (walang EmployeeNo/FullName/Department/Grade/Section/Strand/ReturnedBook/BookTotal/BorrowedDate/
-            '    ReturnDate/TransactionReceipt/Status column — kaya iyon ang dahilan ng error).
             If (rboverdue.Checked OrElse rbdamage.Checked OrElse rblost.Checked) AndAlso lblborrowertype.Text.Trim().Equals("Student", StringComparison.OrdinalIgnoreCase) Then
                 Dim insert_penalty_com As String = "INSERT INTO `pstudent_tbl` " &
                                            "(`Borrower`, `TransactionNumber`, `Lrn`, `Name`, `DueDate`, `BookStatus`, `BorrowerStatus`) " &
@@ -999,6 +1042,24 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
         Catch
         End Try
 
+
+        If loadedFromHistory Then
+
+            loadedFromHistory = False
+
+            DataGridView1.ClearSelection()
+
+            rboverdue.Checked = False
+            rbdamage.Checked = False
+            rblost.Checked = False
+            cbdamage.SelectedIndex = -1
+
+        End If
+
+        cbbooks.Items.Clear()
+        cbbooks.Enabled = True
+        chkSelectAll.Enabled = True
+
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
 
         Try
@@ -1157,6 +1218,11 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
                         Return
                     Else
                         cbbooks.SelectedIndex = 0
+
+
+                        btnreturn.Enabled = True
+                        cbbooks.Enabled = True
+                        chkSelectAll.Enabled = True
                     End If
                 End Using
             End Using
@@ -1350,7 +1416,11 @@ newValue:=$"New Status: {bookStatus}, New Accession: {newAccessionStatus}"
             cbdamage.SelectedIndex = -1
         End Try
 
-        btnreturn.Enabled = False
+        ' Galing sa history grid ang laman ng form. Naka-ENABLE ang [RETURN]
+        ' (para makapag-return pa rin); tingnan ang guard sa btnreturn_Click.
+        loadedFromHistory = True
+
+        btnreturn.Enabled = True
         btnedit.Enabled = True
         btnclear.Enabled = True
 
