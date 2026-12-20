@@ -274,13 +274,16 @@ Public Class Borrowereditsinfo
 
             Dim generatedOTP As String = GenerateOTP()
             If SendVerificationEmail(newEmail, generatedOTP) Then
-                Dim userOTP As String = InputBox("A verification code has been sent to " & newEmail & ". Please enter the 6-digit code below:", "Email Verification")
-                If String.IsNullOrWhiteSpace(userOTP) Then
-                    MessageBox.Show("Verification cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    Return
-                End If
-                If userOTP <> generatedOTP Then
-                    MessageBox.Show("Invalid verification code. Update cancelled.", "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+
+                Dim verified As Boolean = EmailVerificationForm.Verify(Me, newEmail, generatedOTP,
+                    Function()
+                        Dim newOtp As String = GenerateOTP()
+                        If SendVerificationEmail(newEmail, newOtp) Then Return newOtp
+                        Return Nothing
+                    End Function)
+
+                If Not verified Then
+                    MessageBox.Show("Verification cancelled. Update cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                     Return
                 End If
             Else

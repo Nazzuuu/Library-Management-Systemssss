@@ -26,9 +26,30 @@ Public Class Users
     Private ReadOnly EditIcon As String = ChrW(&HD83D) & ChrW(&HDD89)
     Private ReadOnly DeleteIcon As String = ChrW(&HD83D) & ChrW(&HDDD1)
 
+
+    Private Function BuildStaffQuery() As String
+        Dim query As String =
+            "SELECT ID, FirstName, LastName, MiddleInitial, Username, Password, Email, Address, ContactNumber, Gender, Role " &
+            "FROM user_staff_tbl"
+
+        If String.IsNullOrWhiteSpace(GlobalVarsModule.GlobalRole) Then
+            Return query & " WHERE 1 = 0"
+        End If
+
+        If IsStaffRole() Then
+            Dim employeeID As Integer
+            If Not Integer.TryParse(GlobalVarsModule.CurrentEmployeeID, employeeID) Then
+                Return query & " WHERE 1 = 0"
+            End If
+            query &= " WHERE ID = " & employeeID.ToString()
+        End If
+
+        Return query
+    End Function
+
     Public Sub LoadStaffData()
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
-        Dim com As String = "SELECT * FROM `user_staff_tbl`"
+        Dim com As String = BuildStaffQuery()
         Dim adapp As New MySqlDataAdapter(com, con)
         Dim dt As New DataSet
         Try
@@ -78,7 +99,7 @@ Public Class Users
 
         LoadStaffData()
         LoadUserData()
-        GlobalVarsModule.AutoRefreshGrid(DataGridView1, "SELECT * FROM `user_staff_tbl`", 2000)
+        GlobalVarsModule.AutoRefreshGrid(DataGridView1, BuildStaffQuery(), 2000)
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         AddHandler DataGridView1.CellFormatting, AddressOf Me.DataGridView1_CellFormatting
         lblpassword.Visible = False
@@ -86,7 +107,7 @@ Public Class Users
 
     Private Async Sub OnDatabaseUpdated()
         Try
-            Await GlobalVarsModule.LoadToGridAsync(DataGridView1, "SELECT * FROM `user_staff_tbl`")
+            Await GlobalVarsModule.LoadToGridAsync(DataGridView1, BuildStaffQuery())
             If DataGridView1.Columns.Contains("ID") Then DataGridView1.Columns("ID").Visible = False
             If DataGridView1.Columns.Contains("Password") Then DataGridView1.Columns("Password").Visible = False
             ApplyRoleColumns()
@@ -97,6 +118,11 @@ Public Class Users
             DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
         Catch
         End Try
+    End Sub
+
+
+    Private Sub Users_Disposed(sender As Object, e As EventArgs) Handles Me.Disposed
+        RemoveHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
     End Sub
 
 
@@ -179,22 +205,13 @@ Public Class Users
     Public Sub LoadUserData()
         Try
             Using con As New MySqlConnection(GlobalVarsModule.connectionString)
-                Dim SQLQuery As String =
-                "SELECT ID, FirstName, LastName, MiddleInitial, Username, Password, Email, Address, ContactNumber, Gender, Role " &
-                "FROM user_staff_tbl"
-
-                If GlobalVarsModule.GlobalRole = "Staff" OrElse GlobalVarsModule.GlobalRole = "Assistant Librarian" Then
-                    SQLQuery &= " WHERE ID = @EmployeeID"
+                If IsStaffRole() Then
                     uidisplay()
                 Else
                     uireset()
                 End If
 
-                Using cmd As New MySqlCommand(SQLQuery, con)
-                    If GlobalVarsModule.GlobalRole = "Staff" OrElse GlobalVarsModule.GlobalRole = "Assistant Librarian" Then
-                        cmd.Parameters.AddWithValue("@EmployeeID", GlobalVarsModule.CurrentEmployeeID)
-                    End If
-
+                Using cmd As New MySqlCommand(BuildStaffQuery(), con)
                     Dim da As New MySqlDataAdapter(cmd)
                     Dim dt As New DataTable()
 
@@ -212,34 +229,6 @@ Public Class Users
             MessageBox.Show("Error loading user data: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
-
-    Private Sub Users_Shown(sender As Object, e As EventArgs) Handles Me.Shown
-        Try
-            Dim refreshQuery As String = ""
-
-
-            Select Case GlobalVarsModule.GlobalRole
-                Case "Staff", "Assistant Librarian"
-                    refreshQuery =
-                    "SELECT ID, FirstName, LastName, MiddleInitial, Username, Password, Email, Address, ContactNumber, Gender, Role " &
-                    "FROM user_staff_tbl WHERE ID = '" & GlobalVarsModule.CurrentEmployeeID & "'"
-
-                Case Else
-                    refreshQuery =
-                    "SELECT ID, FirstName, LastName, MiddleInitial, Username, Password, Email, Address, ContactNumber, Gender, Role " &
-                    "FROM user_staff_tbl"
-            End Select
-
-            Me.Tag = refreshQuery
-
-
-            GlobalVarsModule.AutoRefreshGrid(DataGridView1, Me.Tag.ToString(), 2000)
-
-        Catch ex As Exception
-            MessageBox.Show("Error initializing Users form: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        End Try
-    End Sub
-
 
     Public Sub uidisplay()
 
@@ -555,13 +544,15 @@ Public Class Users
             Dim generatedOTP As String = GenerateOTP()
 
             If SendVerificationEmail(email, generatedOTP) Then
-                Dim userOTP As String = InputBox("A verification code has been sent to " & email & ". Please enter the 6-digit code below:", "Email Verification")
-                If String.IsNullOrWhiteSpace(userOTP) Then
-                    MessageBox.Show("Verification cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    Return
-                End If
-                If userOTP <> generatedOTP Then
-                    MessageBox.Show(If(isEditMode, "Invalid verification code. Update cancelled.", "Invalid verification code. Registration cancelled."), "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Dim verified As Boolean = EmailVerificationForm.Verify(Me, email, generatedOTP,
+                    Function() As String
+                        Dim newOTP As String = GenerateOTP()
+                        If SendVerificationEmail(email, newOTP) Then Return newOTP
+                        Return Nothing
+                    End Function)
+
+                If Not verified Then
+                    MessageBox.Show(If(isEditMode, "Verification cancelled. Update cancelled.", "Verification cancelled. Registration cancelled."), "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                     Return
                 End If
             Else

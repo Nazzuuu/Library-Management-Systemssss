@@ -552,16 +552,16 @@ Public Class MainForm
 
         If GlobalVarsModule.CurrentUserRole = "Borrower" Then
 
-            If Borrowing Is Nothing Then
-                Borrowing = New Borrowing()
-            End If
+            'If BorrowBook Is Nothing Then
+            '    BorrowBook = New BorrowBook()
+            'End If
 
-            With Borrowing
+            With BorrowBook
                 .TopMost = True
                 .TopLevel = False
 
                 .BringToFront()
-                Panel_dash.Controls.Add(Borrowing)
+                Panel_dash.Controls.Add(BorrowBook)
                 Accession.btnview.Visible = True
 
                 '.SetupBorrowerFields()

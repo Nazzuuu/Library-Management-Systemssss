@@ -42,6 +42,7 @@ Public Class BorrowBook
     Private Const SHOW_SKIPPED_COLUMNS_NOTE As Boolean = False
 
     Private Const AUTO_REFRESH_MS As Integer = 2000
+
     Private Const DEFAULT_STUDENT_LIMIT As Integer = 3
     Private Const DEFAULT_TEACHER_LIMIT As Integer = 5
 
@@ -95,12 +96,12 @@ Public Class BorrowBook
     Private Sub BorrowBook_VisibleChanged(sender As Object, e As EventArgs) Handles MyBase.VisibleChanged
         If Me.Visible Then
             ApplyViewLinkAccess()
-            ApplyStudentLoginRestriction()
+            ApplyBorrowerLoginRestriction()
             RefreshMaxBooksNow()
         End If
     End Sub
 
-    ' ===== UPDATED: agad na nag-a-update ng limit (tinatawag pag nag-visible ulit ang form, at pag nag-save sa Borrowing Limit Maintenance)
+
     Public Sub RefreshMaxBooksNow()
         Try
             If maxBooks = 0 Then Return
@@ -347,31 +348,54 @@ Public Class BorrowBook
         view_link.Visible = IsBorrowerRole()
     End Sub
 
+
     Private Function IsStudentBorrowerLogin() As Boolean
         Return IsBorrowerRole() AndAlso
                String.Equals(GlobalVarsModule.CurrentBorrowerType, "Student", StringComparison.OrdinalIgnoreCase)
     End Function
 
 
-    Private Sub ApplyStudentLoginRestriction()
+    Private Function IsTeacherBorrowerLogin() As Boolean
+        Return IsBorrowerRole() AndAlso
+               String.Equals(GlobalVarsModule.CurrentBorrowerType, "Teacher", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+
+    Private Sub ApplyBorrowerLoginRestriction()
         Try
             If IsStudentBorrowerLogin() Then
 
+                rbstudent.Enabled = True
+                rbteacher.Enabled = False
 
-                If rbteacher.Checked = False Then
+                If Not rbstudent.Checked Then
                     rbstudent.Checked = True
                 End If
 
-                rbteacher.Enabled = False
+                txtlrnsu.Enabled = True
                 txtemployee.Enabled = False
+
+            ElseIf IsTeacherBorrowerLogin() Then
+
+                rbteacher.Enabled = True
+                rbstudent.Enabled = False
+
+                If Not rbteacher.Checked Then
+                    rbteacher.Checked = True
+                End If
+
+                txtemployee.Enabled = True
+                txtlrnsu.Enabled = False
 
             Else
 
+
+                rbstudent.Enabled = True
                 rbteacher.Enabled = True
 
             End If
         Catch ex As Exception
-            Debug.WriteLine("Student login restriction error: " & ex.Message)
+            Debug.WriteLine("Borrower login restriction error: " & ex.Message)
         End Try
     End Sub
 
@@ -383,8 +407,7 @@ Public Class BorrowBook
         Using con As New MySqlConnection(GlobalVarsModule.connectionString)
             con.Open()
 
-            ' ===== FIX: ang mga libro na 0 na ang total Quantity sa acquisition_tbl
-            ' ay hindi na isasama sa listahan ng mapipili (DataGridView2).
+
             Dim titleSql As String =
                 $"SELECT DISTINCT TRIM(`{ACC_TITLE_COL}`) FROM `{ACC_TABLE}` " &
                 $"WHERE TRIM(`{ACC_STATUS_COL}`) = @avail " &
@@ -486,7 +509,17 @@ Public Class BorrowBook
         End Try
     End Sub
 
+    Private Sub StyleGridHeader(grid As DataGridView)
+        grid.EnableHeadersVisualStyles = False
+        grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(207, 58, 109)
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
+        grid.ReadOnly = True
+    End Sub
+
     Private Sub SetupGridColumns()
+        StyleGridHeader(DataGridView1)
+        StyleGridHeader(DataGridView2)
+
         If DataGridView2.Columns.Contains("chk") Then
             DataGridView2.Columns("chk").HeaderText = "SELECT"
             DataGridView2.Columns("chk").DisplayIndex = 0
@@ -501,6 +534,8 @@ Public Class BorrowBook
         If DataGridView2.Columns.Contains("colAccNo") Then
             DataGridView2.Columns.Remove("colAccNo")
         End If
+
+
     End Sub
 
 
@@ -533,9 +568,7 @@ Public Class BorrowBook
                 cmdIns.ExecuteNonQuery()
             End Using
 
-            ' ===== FIX: i-sync ang Quantity (at DateAcquired) ng mga existing na libro mula sa acquisition_tbl.
-            ' Dati, nai-insert lang ang quantity noong unang beses at pinapababa lang kapag may nag-borrow,
-            ' kaya hindi tumataas / hindi sumusunod sa acquisition_tbl (hal. 4 sa acquisition pero 0 sa Borrow Book).
+
             Dim syncSql As String =
                 $"UPDATE `{AVL_TABLE}` a " &
                 $"INNER JOIN (SELECT TRIM(`{ACQ_TITLE_COL}`) AS Title, SUM(`{ACQ_QTY_COL}`) AS Qty, MAX(`{ACQ_DATE_COL}`) AS DateAcq " &
@@ -547,7 +580,6 @@ Public Class BorrowBook
                 cmdSync.ExecuteNonQuery()
             End Using
 
-            ' ===== FIX: ang mga libro na 0 na ang Quantity ay hindi na ipapakita sa DataGridView1.
             Dim selectSql As String =
                 $"SELECT `{AVL_TITLE_COL}`, `{AVL_QTY_COL}`, `{AVL_DATE_COL}` FROM `{AVL_TABLE}` " &
                 $"WHERE `{AVL_QTY_COL}` > 0 ORDER BY `{AVL_TITLE_COL}`"
@@ -603,6 +635,8 @@ Public Class BorrowBook
             DataGridView1.Columns(AVL_DATE_COL).DefaultCellStyle.Format = "MMM dd, yyyy"
             DataGridView1.Columns(AVL_DATE_COL).AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells
         End If
+
+
     End Sub
 
     Private Sub DataGridView1_DataBindingComplete(sender As Object, e As DataGridViewBindingCompleteEventArgs) Handles DataGridView1.DataBindingComplete
@@ -656,7 +690,7 @@ Public Class BorrowBook
         ApplyBorrowerType()
     End Sub
 
-    ' ===== UPDATED: kinukuha na sa borrowing_limit_tbl (Borrowing Limit Maintenance) ang limit.
+
     Private Function GetBorrowLimit(ByVal borrowerType As String) As Integer
 
         Dim isTeacher As Boolean = String.Equals(borrowerType, "Teacher", StringComparison.OrdinalIgnoreCase)
@@ -682,7 +716,7 @@ Public Class BorrowBook
         Return fallback
     End Function
 
-    ' Auto-update ng limit (kapag nag-save sa Borrowing Limit Maintenance habang naka-open ang form na ito)
+
     Private Async Function RefreshMaxBooksAsync() As Task
         If isRefreshingLimit OrElse maxBooks = 0 Then Return
 
@@ -727,7 +761,7 @@ Public Class BorrowBook
         UpdateSelectLabel()
         ClearSelectedBooks()
 
-        ApplyStudentLoginRestriction()
+        ApplyBorrowerLoginRestriction()
     End Sub
 
     Private Function RemainingBooks() As Integer

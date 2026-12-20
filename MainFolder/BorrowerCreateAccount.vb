@@ -334,21 +334,15 @@ Public Class BorrowerCreateAccount
 
         If SendVerificationEmail(Email, generatedOTP) Then
 
+            Dim verified As Boolean = EmailVerificationForm.Verify(Me, Email, generatedOTP,
+                Function()
+                    Dim newOtp As String = GenerateOTP()
+                    If SendVerificationEmail(Email, newOtp) Then Return newOtp
+                    Return Nothing
+                End Function)
 
-
-            Dim userOTP As String = InputBox(
-            "A verification code has been sent to " & Email & "." & vbCrLf &
-            "Please enter the 6-digit code below:",
-            "Email Verification"
-        )
-
-            If String.IsNullOrWhiteSpace(userOTP) Then
-                MessageBox.Show("Verification cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                Return
-            End If
-
-            If userOTP <> generatedOTP Then
-                MessageBox.Show("Invalid verification code. Registration cancelled.", "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            If Not verified Then
+                MessageBox.Show("Verification cancelled. Registration cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return
             End If
 
@@ -417,8 +411,8 @@ Public Class BorrowerCreateAccount
 
     Private Sub LinkLabel1_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs)
 
-        login.Show
-        Hide
+        login.Show()
+        Hide()
     End Sub
 
     Private Sub PictureBox1_MouseHover_1(sender As Object, e As EventArgs) Handles PictureBox1.MouseHover
