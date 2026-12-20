@@ -64,6 +64,7 @@ Public Class Penalty_Management
         refreshPenaltyManagement()
         UpdateOverdueControls()
 
+        RemoveHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
         AddHandler GlobalVarsModule.DatabaseUpdated, AddressOf OnDatabaseUpdated
     End Sub
 
@@ -98,21 +99,37 @@ Public Class Penalty_Management
     End Sub
 
     Private Sub SetupGridStyle()
-        Try
+
+
+        If DataGridView1 Is Nothing OrElse DataGridView1.Columns.Count = 0 Then Return
+
+        If DataGridView1.Columns.Contains("ID") Then
             DataGridView1.Columns("ID").Visible = False
+        End If
+
+        If DataGridView1.Columns.Contains("Nodays") Then
             DataGridView1.Columns("Nodays").Visible = False
+        End If
+
+        If DataGridView1.Columns.Contains("PeriodFee") Then
             DataGridView1.Columns("PeriodFee").Visible = False
+        End If
 
-            DataGridView1.ClearSelection()
-            DataGridView1.CurrentCell = Nothing
+        DataGridView1.ClearSelection()
+        DataGridView1.CurrentCell = Nothing
 
-            DataGridView1.EnableHeadersVisualStyles = False
-            DataGridView1.ColumnHeadersDefaultCellStyle.BackColor =
+        DataGridView1.EnableHeadersVisualStyles = False
+        DataGridView1.ColumnHeadersDefaultCellStyle.BackColor =
             Color.FromArgb(207, 58, 109)
-            DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
+        DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
 
-        Catch
-        End Try
+    End Sub
+
+
+    Private Sub DataGridView1_DataBindingComplete(sender As Object, e As DataGridViewBindingCompleteEventArgs) Handles DataGridView1.DataBindingComplete
+
+        SetupGridStyle()
+
     End Sub
 
 

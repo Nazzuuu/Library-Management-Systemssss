@@ -33,6 +33,7 @@ Public Class BorrowBook
 
     Private Const HIS_RECEIPT_COL As String = "TransactionReceipt"
     Private Const HIS_DATE_COL As String = "BorrowedDate"
+    Private Const HIS_STATUS_GRANTED As String = "Granted"
 
     Private Const PRT_RECEIPT_COL As String = "TransactionReceipt"
     Private Const PRT_COUNT_COL As String = "BorrowedBookCount"
@@ -1235,7 +1236,10 @@ Public Class BorrowBook
                     vals("DueDate") = dueDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
 
                     InsertRowFlexible(con, tran, BRW_TABLE, vals)
-                    InsertRowFlexible(con, tran, HIS_TABLE, vals)
+
+                    Dim histVals As New Dictionary(Of String, Object)(vals, StringComparer.OrdinalIgnoreCase)
+                    histVals("Status") = HIS_STATUS_GRANTED
+                    InsertRowFlexible(con, tran, HIS_TABLE, histVals)
 
                     DecrementAvailableBook(con, tran, title)
 

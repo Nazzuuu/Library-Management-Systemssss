@@ -153,13 +153,13 @@ Public Class Book
                     skipRestoreTimer.Start()
                 End If
 
-                isEditMode = False ' ADDED (para hindi mag-fire ang pagpalit ng text habang nilo-load ang row)
+                isEditMode = False
 
                 ApplyRowToFields(selectedRow)
 
-                editSnapshot = GetFieldsSnapshot() ' ADDED (kinukuha ang orihinal na laman ng mga fields)
-                isEditMode = True ' ADDED
-                btnadd.Text = "SAVE" ' ADDED (SAVE muna hangga't walang binabago)
+                editSnapshot = GetFieldsSnapshot()
+                isEditMode = True
+                btnadd.Text = "SAVE"
 
                 rbgenerate.Enabled = False
 

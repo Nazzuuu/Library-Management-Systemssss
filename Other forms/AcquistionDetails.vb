@@ -8,13 +8,7 @@ Public Class AcquistionDetails
     Private allowRealClose As Boolean = False
     Private isLayouting As Boolean = False
 
-    ' ============================================================
-    ' TRANSACTION NO. FORMATTING STATE
-    '
-    ' Guards against re-entrancy while we auto-format the
-    ' Transaction No. textbox as the user types (see
-    ' txttransactionno_TextChanged below).
-    ' ============================================================
+
     Private isFormattingTransactionNo As Boolean = False
 
     Private Const BASE_X As Integer = 12
@@ -47,15 +41,7 @@ Public Class AcquistionDetails
 
         DateTimePicker1.MaxDate = DateTime.Now.Date
 
-        ' ============================================================
-        ' FIX:
-        ' Only default the date to "today" when this is a brand-new
-        ' acquisition. When editing (SelectedAcquisitionID is set),
-        ' the caller already assigns DateTimePicker1.Value to the
-        ' original DateAcquired from the selected row BEFORE this
-        ' form is shown - so leave it alone here instead of
-        ' overwriting it back to today's date.
-        ' ============================================================
+
         If String.IsNullOrEmpty(SelectedAcquisitionID) Then
             DateTimePicker1.Value = DateTime.Now.Date
         End If
@@ -84,7 +70,6 @@ Public Class AcquistionDetails
     End Sub
 
 
-    ' (Removed unique-candidate generation: keep using exact TransactionNo entered)
 
     Public Sub clearlahatsu(Optional isEditMode As Boolean = False)
 
@@ -250,19 +235,6 @@ Public Class AcquistionDetails
 
     End Sub
 
-    ' ============================================================
-    ' AUTO-GENERATE THE DONATION-STYLE TRANSACTION NO. (T-00001)
-    '
-    ' FIX:
-    ' Now purchased entries use a manually-typed "INV-00001"
-    ' transaction number (see txttransactionno_TextChanged and
-    ' cbacquistiontype_SelectedIndexChanged below), while donation
-    ' entries keep using this auto-generated "T-00001" style. This
-    ' scopes the "last transaction number" lookup to rows that
-    ' actually start with "T-", so INV- numbers typed for
-    ' purchases no longer interfere with (or get skipped by) the
-    ' donation auto-numbering.
-    ' ============================================================
     Public Sub jineret()
 
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
@@ -530,15 +502,14 @@ Public Class AcquistionDetails
 
         If tb.Name = "txtisbn" AndAlso tb.Text.Length >= 13 Then
 
-            ' Already-saved books under this Transaction No.
+
             If IsISBNOrBarcodeExists("ISBN", tb.Text) Then
                 MessageBox.Show("This ISBN already scanned.", "Duplicate Scan", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 tb.Clear()
                 Exit Sub
             End If
 
-            ' Other book panels on this form that are not yet
-            ' saved (still being added before Submit All).
+
             If IsDuplicateInAddedPanels(panel, "ISBN", tb.Text) Then
                 MessageBox.Show("This ISBN was already entered for another book in this transaction.", "Duplicate Scan", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 tb.Clear()
@@ -626,22 +597,7 @@ Public Class AcquistionDetails
 
     End Function
 
-    ' ============================================================
-    ' IN-SESSION DUPLICATE CHECK (BOOKS NOT YET SAVED TO THE DB)
-    '
-    ' FIX:
-    ' IsISBNOrBarcodeExists above only looks at rows that are
-    ' already saved in acquisition_tbl. When adding 3 or more
-    ' books under the SAME Transaction No. in a single Submit
-    ' All, none of those books exist in the DB yet - so that
-    ' check alone cannot catch the same ISBN/Barcode being typed
-    ' into two different book panels before Submit All is even
-    ' pressed. This only compares against the OTHER panels
-    ' currently on the form (never against the panel being typed
-    ' in itself), so having several DIFFERENT books share one
-    ' Transaction No. is still perfectly fine - it only flags the
-    ' SAME book (same ISBN or same Barcode) being added twice.
-    ' ============================================================
+
     Private Function IsDuplicateInAddedPanels(currentPanel As Guna.UI2.WinForms.Guna2Panel, field As String, value As String) As Boolean
         If String.IsNullOrWhiteSpace(value) Then Return False
 
@@ -714,15 +670,87 @@ Public Class AcquistionDetails
         ResetLayout()
     End Sub
 
-    ' ============================================================
-    ' VALIDATE THE "INV-00001" FORMAT
-    '
-    ' Used before submitting/updating a PURCHASED acquisition, to
-    ' make sure the transaction number the user typed actually
-    ' matches "INV-" followed by exactly 5 digits.
-    ' ============================================================
+
     Private Function IsValidInvoiceTransactionNo(value As String) As Boolean
         Return Regex.IsMatch(If(value, ""), "^INV-\d{5}$")
+    End Function
+
+
+    Private Function IsInvoiceConsistent(
+    ByVal transNo As String,
+    ByVal supplierName As String,
+    ByVal dateAcq As Date,
+    Optional ByVal excludeId As String = ""
+) As Boolean
+
+        Try
+            Using con As New MySqlConnection(GlobalVarsModule.connectionString)
+                con.Open()
+
+                Dim sql As String =
+                "SELECT SupplierName, DateAcquired FROM acquisition_tbl " &
+                "WHERE TransactionNo = @tno"
+
+                If Not String.IsNullOrEmpty(excludeId) Then
+                    sql &= " AND ID <> @id"
+                End If
+
+                sql &= " LIMIT 1"
+
+                Using cmd As New MySqlCommand(sql, con)
+                    cmd.Parameters.AddWithValue("@tno", transNo)
+
+                    If Not String.IsNullOrEmpty(excludeId) Then
+                        cmd.Parameters.AddWithValue("@id", excludeId)
+                    End If
+
+                    Using rdr = cmd.ExecuteReader()
+
+                        If rdr.Read() Then
+
+                            Dim existingSupplier As String =
+                            If(IsDBNull(rdr("SupplierName")), "", rdr("SupplierName").ToString().Trim())
+
+                            Dim existingDate As Date =
+                            Convert.ToDateTime(rdr("DateAcquired")).Date
+
+                            If existingDate <> dateAcq.Date Then
+                                MessageBox.Show(
+                                "Transaction No. " & transNo & " already exists with a different Date Acquired (" &
+                                existingDate.ToString("yyyy-MM-dd") & ")." & vbCrLf & vbCrLf &
+                                "Books under the same invoice must have the same date. " &
+                                "Use the same date, or use a new Transaction No.",
+                                "Invalid Transaction No.",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning)
+                                Return False
+                            End If
+
+                            If Not String.Equals(existingSupplier, If(supplierName, "").Trim(), StringComparison.OrdinalIgnoreCase) Then
+                                MessageBox.Show(
+                                "Transaction No. " & transNo & " already exists with a different Supplier (" &
+                                existingSupplier & ")." & vbCrLf & vbCrLf &
+                                "Books under the same invoice must have the same supplier. " &
+                                "Use the same supplier, or use a new Transaction No.",
+                                "Invalid Transaction No.",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning)
+                                Return False
+                            End If
+
+                        End If
+
+                    End Using
+                End Using
+            End Using
+
+        Catch ex As Exception
+            MessageBox.Show("Validation Error: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return False
+        End Try
+
+        Return True
+
     End Function
 
     Private Sub btnsubmitall_Click(sender As Object, e As EventArgs) Handles btnsubmitall.Click
@@ -743,13 +771,6 @@ Public Class AcquistionDetails
             Exit Sub
         End If
 
-        ' ================================================
-        ' VALIDATE THE INV- TRANSACTION NO. FORMAT
-        '
-        ' Only applies to PURCHASED entries, since donation
-        ' entries keep using the disabled, auto-generated
-        ' T-00001 textbox.
-        ' ================================================
         If isPurchased Then
 
             Dim transNoText As String = txttransactionno.Text.Trim()
@@ -767,6 +788,12 @@ Public Class AcquistionDetails
 
             End If
 
+
+            If Not IsInvoiceConsistent(transNoText, cbsupplierdonator.Text, DateTimePicker1.Value.Date) Then
+                txttransactionno.Focus()
+                Exit Sub
+            End If
+
         End If
 
         Dim usedISBNs As New List(Of String)
@@ -782,21 +809,6 @@ Public Class AcquistionDetails
             Dim currentISBN As String = DirectCast(panel.Controls("txtisbn"), Guna.UI2.WinForms.Guna2TextBox).Text.Trim()
             Dim currentBarcode As String = DirectCast(panel.Controls("txtbarcode"), Guna.UI2.WinForms.Guna2TextBox).Text.Trim()
 
-            ' ================================================
-            ' DUPLICATE CHECK (SAME BOOK ADDED TWICE IN THIS
-            ' SUBMISSION)
-            '
-            ' FIX: previously only ISBN was checked here, so two
-            ' panels for the same book scanned by Barcode instead
-            ' of ISBN were not caught. Both ISBN and Barcode are
-            ' now checked, and the message includes the Book
-            ' Title so it's clear which book is duplicated.
-            ' Several DIFFERENT books sharing the same Transaction
-            ' No. is NOT affected by this check at all - that is
-            ' expected when adding multiple books together. This
-            ' only blocks the SAME book (same ISBN or same
-            ' Barcode) from being added more than once.
-            ' ================================================
             If Not String.IsNullOrEmpty(currentISBN) Then
                 If usedISBNs.Contains(currentISBN) Then
                     MessageBox.Show("Duplicate book detected: '" & currentTitleForDupCheck & "' (ISBN: " & currentISBN & ") in " & bookNum, "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -890,9 +902,7 @@ Public Class AcquistionDetails
 
             Using con As New MySqlConnection(GlobalVarsModule.connectionString)
                 con.Open()
-                ' If the DB has a UNIQUE index on TransactionNo, remove it so multiple rows
-                ' can share the same TransactionNo entered by the user. Wrap in try/catch
-                ' so failures won't stop the normal insert flow.
+
                 Try
                     Dim idxNames As New List(Of String)()
                     Dim idxSql As String = "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'acquisition_tbl' AND COLUMN_NAME = 'TransactionNo' AND NON_UNIQUE = 0"
@@ -910,11 +920,11 @@ Public Class AcquistionDetails
                                 dropCmd.ExecuteNonQuery()
                             End Using
                         Catch
-                            ' ignore individual drop failures
+
                         End Try
                     Next
                 Catch
-                    ' ignore any errors querying/dropping indexes
+
                 End Try
 
                 For Each panel As Guna.UI2.WinForms.Guna2Panel In addedPanels
@@ -992,17 +1002,6 @@ Public Class AcquistionDetails
     End Sub
 
 
-
-    ' ============================================================
-    ' ACQUISITION TYPE CHANGED
-    '
-    ' FIX:
-    ' - PURCHASED: Transaction No. becomes typeable, pre-filled
-    '   with the "INV-" prefix (auto-formatted as the user types
-    '   - see txttransactionno_TextChanged below).
-    ' - Anything else (donation): Transaction No. goes back to
-    '   disabled / auto-generated "T-00001" style via jineret().
-    ' ============================================================
     Private Sub cbacquistiontype_SelectedIndexChanged(sender As Object, e As EventArgs) Handles cbacquistiontype.SelectedIndexChanged
         Dim isPurchased As Boolean = (cbacquistiontype.SelectedItem IsNot Nothing AndAlso cbacquistiontype.SelectedItem.ToString() = "PURCHASED")
 
@@ -1049,14 +1048,7 @@ Public Class AcquistionDetails
         End If
     End Sub
 
-    ' ============================================================
-    ' AUTO-FORMAT THE TRANSACTION NO. WHILE TYPING (PURCHASED ONLY)
-    '
-    ' Keeps the "INV-" prefix fixed no matter what the user types
-    ' or deletes, strips out anything that isn't a digit, and caps
-    ' it at 5 digits - so the final value always ends up looking
-    ' like "INV-00001".
-    ' ============================================================
+
     Private Sub txttransactionno_TextChanged(sender As Object, e As EventArgs) Handles txttransactionno.TextChanged
 
         If isFormattingTransactionNo Then
@@ -1066,9 +1058,7 @@ Public Class AcquistionDetails
         Dim isPurchased As Boolean = (cbacquistiontype.SelectedItem IsNot Nothing AndAlso cbacquistiontype.SelectedItem.ToString() = "PURCHASED")
 
         If Not isPurchased Then
-            ' Donation mode uses the auto-generated T-00001 value
-            ' as-is; the textbox is disabled anyway so there is
-            ' nothing to reformat here.
+
             Return
         End If
 
@@ -1174,10 +1164,7 @@ Public Class AcquistionDetails
             Exit Sub
         End If
 
-        ' ================================================
-        ' VALIDATE THE INV- TRANSACTION NO. FORMAT
-        ' (same rule as btnsubmitall_Click above)
-        ' ================================================
+
         Dim isPurchasedForUpdate As Boolean = (cbacquistiontype.Text = "PURCHASED")
 
         If isPurchasedForUpdate Then
@@ -1195,6 +1182,11 @@ Public Class AcquistionDetails
                 txttransactionno.Focus()
                 Exit Sub
 
+            End If
+
+
+            If Not IsInvoiceConsistent(transNoTextForUpdate, cbsupplierdonator.Text, DateTimePicker1.Value.Date, SelectedAcquisitionID) Then
+                Exit Sub
             End If
 
         End If
@@ -1242,7 +1234,7 @@ Public Class AcquistionDetails
 
                 Dim newQty As Integer = CInt(numupdown.Value)
 
-                ' Use transaction for consistency when modifying accession rows and acquisition record
+
                 Dim trans As MySqlTransaction = con.BeginTransaction()
                 Try
                     If newQty > currentCount Then
