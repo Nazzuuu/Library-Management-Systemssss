@@ -1052,6 +1052,8 @@ Public Class BorrowBook
         Dim result As List(Of String) = SaveBorrowedBooks(borrowerID, idType, txtname.Text.Trim(), lbltransac.Text.Trim(), selectedBooks.Values.ToList())
 
         If result IsNot Nothing Then
+            NoticeModule.RunNow()
+
             Dim msg As String = "Borrowed successfully:" & vbCrLf & String.Join(vbCrLf, result) & vbCrLf & vbCrLf &
                                 "Transaction Receipt: " & lbltransac.Text
 
@@ -1073,7 +1075,6 @@ Public Class BorrowBook
             RefreshBorrowedCount()
         End If
     End Sub
-
 
     Private Function PickRandomAccessionCore(con As MySqlConnection, tran As MySqlTransaction, title As String) As String
         Dim sql As String =

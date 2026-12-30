@@ -1396,275 +1396,52 @@ Module GlobalVarsModule
     End Function
 
     Public Sub SendOverdueBorrowerNotifications()
-
-        SyncLock OverdueEmailLock
-            If OverdueProcessing Then
-                Return
-            End If
-
-
-            If DateTime.Now < nextAllowedScan Then
-                Return
-            End If
-            LastScanTime = DateTime.Now
-
-            OverdueProcessing = True
-        End SyncLock
-
-        Dim completed As Boolean = False
-        Dim hadFailure As Boolean = False
-
-        Try
-            EnsureInboxTableExists()
-
-            Using con As New MySqlConnection(connectionString)
-                con.Open()
-
-                Dim candSql As String =
-                "SELECT bw.TransactionReceipt, COALESCE(be.Email, '') AS Email, bw.Name, bw.DueDate " &
-                "FROM borrowing_tbl bw " &
-                "LEFT JOIN borroweredit_tbl be " &
-                "  ON (bw.LRN IS NOT NULL AND bw.LRN = be.LRN) " &
-                "  OR (bw.EmployeeNo IS NOT NULL AND bw.EmployeeNo = be.EmployeeNo) " &
-                "WHERE bw.DueDate IS NOT NULL " &
-                "AND bw.TransactionReceipt IS NOT NULL AND bw.TransactionReceipt <> ''"
-                Dim candidates As New List(Of (receipt As String, email As String, name As String, dueStr As String))()
-                Using candCmd As New MySqlCommand(candSql, con)
-                    Using rdrCand = candCmd.ExecuteReader()
-
-                        While rdrCand.Read()
-                            Dim tr As String = If(rdrCand("TransactionReceipt") Is DBNull.Value, "", rdrCand("TransactionReceipt").ToString())
-                            Dim em As String = If(rdrCand("Email") Is DBNull.Value, "", rdrCand("Email").ToString())
-                            Dim nm As String = If(rdrCand("Name") Is DBNull.Value, "", rdrCand("Name").ToString())
-
-                            Dim dd As String = ""
-                            Dim ddObj As Object = rdrCand("DueDate")
-                            If ddObj IsNot DBNull.Value Then
-                                If TypeOf ddObj Is DateTime Then
-                                    dd = CDate(ddObj).ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
-                                Else
-                                    dd = ddObj.ToString()
-                                End If
-                            End If
-
-                            candidates.Add((tr, em, nm, dd))
-                        End While
-                        rdrCand.Close()
-
-                    End Using
-                End Using
-
-                Dim handledKeys As New HashSet(Of String)()
-
-                For Each c In candidates
-                    Try
-                        If String.IsNullOrWhiteSpace(c.dueStr) Then Continue For
-                        If String.IsNullOrWhiteSpace(c.receipt) Then Continue For
-
-                        Dim dueDate As DateTime
-                        If Not TryParseDueDate(c.dueStr, dueDate) Then Continue For
-
-
-                        Dim noticeKind As String
-                        If dueDate.Date = Date.Today Then
-                            noticeKind = NOTICE_DUE
-                        ElseIf dueDate.Date < Date.Today Then
-                            noticeKind = NOTICE_OVERDUE
-                        Else
-                            Continue For
-                        End If
-
-                        If Not handledKeys.Add(c.receipt & "|" & noticeKind) Then Continue For
-
-
-                        Using existsCmd As New MySqlCommand("SELECT COUNT(*) FROM inbox_tbl WHERE TransactionReceipt = @tr AND NoticeType = @type", con)
-                            existsCmd.Parameters.AddWithValue("@tr", c.receipt)
-                            existsCmd.Parameters.AddWithValue("@type", noticeKind)
-                            Dim cnt As Integer = Convert.ToInt32(existsCmd.ExecuteScalar())
-
-                            If cnt = 0 Then
-                                Using insCmd As New MySqlCommand("INSERT INTO inbox_tbl (TransactionReceipt, Email, FullName, Subject, Body, DueDate, `Date`, NoticeType) VALUES (@tr, @em, @nm, @sub, @body, @dueDate, NOW(), @type)", con)
-                                    insCmd.Parameters.AddWithValue("@tr", c.receipt)
-                                    insCmd.Parameters.AddWithValue("@em", c.email)
-                                    insCmd.Parameters.AddWithValue("@nm", c.name)
-                                    insCmd.Parameters.AddWithValue("@sub", If(noticeKind = NOTICE_DUE, "MDA-LMS Due Date Notice", "MDA-LMS Overdue Notice"))
-                                    insCmd.Parameters.AddWithValue("@body", "Due Date: " & dueDate.ToString("yyyy-MM-dd"))
-                                    insCmd.Parameters.AddWithValue("@dueDate", dueDate.ToString("yyyy-MM-dd"))
-                                    insCmd.Parameters.AddWithValue("@type", noticeKind)
-                                    insCmd.ExecuteNonQuery()
-                                End Using
-                            End If
-                        End Using
-                    Catch
-                        Continue For
-                    End Try
-                Next
-
-
-                Try
-                    Using closeCmd As New MySqlCommand(
-                        "UPDATE inbox_tbl SET IsSent = 1, SmsSent = 1, SentAt = COALESCE(SentAt, NOW()) " &
-                        "WHERE (IsSent = 0 OR SmsSent = 0) " &
-                        "AND TransactionReceipt IS NOT NULL AND TransactionReceipt <> '' " &
-                        "AND TransactionReceipt NOT IN (SELECT TransactionReceipt FROM borrowing_tbl WHERE TransactionReceipt IS NOT NULL)", con)
-                        closeCmd.ExecuteNonQuery()
-                    End Using
-                Catch ex As Exception
-                    AppendLog("Close returned notices error: " & ex.Message)
-                End Try
-
-
-                Dim pending As New List(Of (id As Integer, receipt As String, email As String, fullname As String, body As String, dueDate As String, noticeKind As String))()
-
-                Dim selectSql As String =
-                    "SELECT ID, TransactionReceipt, Email, FullName, Body, DueDate, COALESCE(NoticeType, 'OVERDUE') AS NoticeKind " &
-                    "FROM inbox_tbl WHERE IsSent = 0 ORDER BY CreatedAt"
-
-                Using selCmd As New MySqlCommand(selectSql, con)
-                    Using rdr = selCmd.ExecuteReader()
-                        While rdr.Read()
-                            Dim email As String = If(rdr("Email") Is DBNull.Value, "", rdr("Email").ToString())
-                            If String.IsNullOrWhiteSpace(email) Then Continue While
-
-                            pending.Add((
-                                Convert.ToInt32(rdr("ID")),
-                                If(rdr("TransactionReceipt") Is DBNull.Value, "", rdr("TransactionReceipt").ToString()),
-                                email,
-                                If(rdr("FullName") Is DBNull.Value, "", rdr("FullName").ToString()),
-                                If(rdr("Body") Is DBNull.Value, "", rdr("Body").ToString()),
-                                If(rdr("DueDate") Is DBNull.Value, "", rdr("DueDate").ToString()),
-                                rdr("NoticeKind").ToString()))
-                        End While
-                        rdr.Close()
-                    End Using
-                End Using
-
-                If pending.Count > 0 Then
-                    Dim processedInboxIds As New ConcurrentBag(Of Integer)()
-                    Dim tasks As New List(Of Task)()
-
-
-                    For Each grp In pending.GroupBy(Function(p) p.email.Trim().ToLower() & "|" & p.noticeKind.ToUpper())
-                        Dim items = grp.ToList()
-                        Dim toEmail As String = items(0).email.Trim()
-                        Dim isDueNotice As Boolean = items(0).noticeKind.Equals(NOTICE_DUE, StringComparison.OrdinalIgnoreCase)
-
-                        tasks.Add(Task.Run(Sub()
-                                               Try
-                                                   Dim firstName As String = If(String.IsNullOrWhiteSpace(items(0).fullname), "Borrower", items(0).fullname)
-                                                   Dim subjectText As String = If(isDueNotice, "MDA-LMS Due Date Notice", "MDA-LMS Overdue Notice")
-
-                                                   Dim sb As New System.Text.StringBuilder()
-                                                   sb.AppendLine("Hello " & firstName & ",")
-                                                   sb.AppendLine()
-
-                                                   If isDueNotice Then
-                                                       sb.AppendLine("This is a friendly reminder that the following borrowed item(s) are due today:")
-                                                   Else
-                                                       sb.AppendLine("Our records show that you have the following overdue item(s):")
-                                                   End If
-                                                   sb.AppendLine()
-
-                                                   For Each it In items
-                                                       Dim dueTxt As String = If(String.IsNullOrWhiteSpace(it.dueDate), it.body, it.dueDate)
-                                                       sb.AppendLine($"- Transaction: {it.receipt} | Due Date: {dueTxt}")
-                                                   Next
-                                                   sb.AppendLine()
-
-                                                   If isDueNotice Then
-                                                       sb.AppendLine("Please return the book(s) to the library today to avoid penalties.")
-                                                   Else
-                                                       sb.AppendLine("Please return the book(s) immediately to avoid penalties.")
-                                                   End If
-                                                   sb.AppendLine()
-                                                   sb.AppendLine("Monlimar Development Academy Library Management System (MDA-LMS)")
-
-                                                   Dim fullBody As String = sb.ToString()
-
-
-                                                   Try
-                                                       Using updCon As New MySqlConnection(connectionString)
-                                                           updCon.Open()
-                                                           For Each it In items
-                                                               Using updCmd As New MySqlCommand("UPDATE inbox_tbl SET Body = @desc, `Date` = NOW() WHERE ID = @id", updCon)
-                                                                   updCmd.Parameters.AddWithValue("@desc", fullBody)
-                                                                   updCmd.Parameters.AddWithValue("@id", it.id)
-                                                                   updCmd.ExecuteNonQuery()
-                                                               End Using
-                                                           Next
-                                                       End Using
-                                                   Catch exUpd As Exception
-                                                       AppendLog("Failed to update inbox body: " & exUpd.Message)
-                                                   End Try
-
-                                                   Dim sentOk As Boolean = SendEmailNotification_Global(toEmail, subjectText, fullBody)
-                                                   If sentOk Then
-                                                       For Each it In items
-                                                           processedInboxIds.Add(it.id)
-                                                       Next
-                                                   End If
-                                               Catch ex As Exception
-                                                   AppendLog("Notification task error: " & ex.Message)
-                                               End Try
-                                           End Sub))
-                    Next
-
-                    If tasks.Count > 0 Then
-                        Task.WaitAll(tasks.ToArray())
-                    End If
-
-
-                    For Each id In processedInboxIds.ToArray().Distinct()
-                        Try
-                            Using updateCmd As New MySqlCommand("UPDATE inbox_tbl SET IsSent = 1, SentAt = NOW() WHERE ID = @id", con)
-                                updateCmd.Parameters.AddWithValue("@id", id)
-                                updateCmd.ExecuteNonQuery()
-                            End Using
-                        Catch ex As Exception
-                            AppendLog("Failed to mark inbox row sent for ID " & id & ": " & ex.Message)
-                        End Try
-                    Next
-
-                    If processedInboxIds.ToArray().Distinct().Count() < pending.Count Then
-                        hadFailure = True
-                    End If
-
-                End If
-
-
-                Try
-                    ProcessSmsNotifications(con)
-                Catch ex As Exception
-                    AppendLog("SMS processing error: " & ex.Message)
-                End Try
-            End Using
-
-            completed = True
-        Catch ex As Exception
-            hadFailure = True
-            AppendLog("SendOverdueBorrowerNotifications error: " & ex.Message)
-        Finally
-
-            If completed Then
-                Try
-                    LastProcessedDate = Date.Today
-                Catch
-                End Try
-            End If
-            SyncLock OverdueEmailLock
-                If hadFailure Then
-                    consecutiveFailures = Math.Min(consecutiveFailures + 1, 6)
-                    Dim waitSec As Integer = Math.Min(300, 10 * CInt(Math.Pow(2, consecutiveFailures - 1)))
-                    nextAllowedScan = DateTime.Now.AddSeconds(waitSec)
-                Else
-                    consecutiveFailures = 0
-                    nextAllowedScan = DateTime.Now.AddSeconds(3)
-                End If
-                OverdueProcessing = False
-            End SyncLock
-        End Try
+        NoticeModule.RunNotices()
+        LastProcessedDate = Date.Today
     End Sub
 
+
+    Public Function ReadSmsReplies() As List(Of (phone As String, text As String))
+        Dim replies As New List(Of (phone As String, text As String))()
+
+        SyncLock smsLock
+            If String.IsNullOrEmpty(smsPortName) Then
+                If DateTime.Now < smsNextDetectTime Then Return replies
+                If Not DetectGsmModem() Then
+                    smsNextDetectTime = DateTime.Now.AddMinutes(5)
+                    Return replies
+                End If
+            End If
+
+            Dim port As GsmSerial = Nothing
+            Try
+                port = NewSmsPort(smsPortName, smsBaudRate)
+                port.Open()
+                SmsCommand(port, "AT+CMGF=1", 3000)
+
+                port.DiscardInBuffer()
+                port.Write("AT+CMGL=""ALL""" & vbCr)
+                Dim response As String = SmsReadUntil(port, New String() {vbCrLf & "OK" & vbCrLf, "ERROR"}, 15000)
+
+                Dim pattern As String = "\+CMGL:\s*(\d+),""REC [A-Z]+"",""([^""]*)""[^\r\n]*\r\n([^\r\n]*)"
+                For Each m As System.Text.RegularExpressions.Match In System.Text.RegularExpressions.Regex.Matches(response, pattern)
+                    Dim body As String = m.Groups(3).Value.Trim()
+                    If Not body.StartsWith("COMPLETED", StringComparison.OrdinalIgnoreCase) Then Continue For
+
+                    replies.Add((m.Groups(2).Value, body))
+                    SmsCommand(port, "AT+CMGD=" & m.Groups(1).Value, 3000)
+                Next
+            Catch ex As Exception
+                AppendLog("GSM read error: " & ex.Message)
+                smsPortName = ""
+                smsNextDetectTime = DateTime.Now.AddMinutes(1)
+            Finally
+                If port IsNot Nothing Then port.Close()
+            End Try
+        End SyncLock
+
+        Return replies
+    End Function
 
     Private Class GsmSerial
 
@@ -2151,21 +1928,15 @@ Module GlobalVarsModule
         Next
     End Sub
 
+
     Private Sub dailyOverdueTimer_Tick(sender As Object, e As EventArgs) Handles dailyOverdueTimer.Tick
         Try
-
-            Dim needSmsRetry As Boolean = (DateTime.Now - lastSmsRetryCheck).TotalMinutes >= 5
-            If needSmsRetry Then lastSmsRetryCheck = DateTime.Now
-
-            If LastProcessedDate < Date.Today OrElse needSmsRetry Then
-
-                Task.Run(Sub()
-                             Try
-                                 SendOverdueBorrowerNotifications()
-                             Catch
-                             End Try
-                         End Sub)
-            End If
+            Task.Run(Sub()
+                         Try
+                             SendOverdueBorrowerNotifications()
+                         Catch
+                         End Try
+                     End Sub)
         Catch
         End Try
     End Sub

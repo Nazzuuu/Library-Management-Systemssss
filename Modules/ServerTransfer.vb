@@ -382,7 +382,8 @@ Friend Module ServerTransfer
                text.Contains("wrong checksum") OrElse
                text.Contains("marked as crashed") OrElse
                text.Contains("incorrect key file") OrElse
-               text.Contains("index for table")
+               text.Contains("index for table") OrElse
+               text.Contains("can't find record")
     End Function
 
 
@@ -404,9 +405,24 @@ Friend Module ServerTransfer
                     LogChange("Backup of system tables failed: " & ex.Message)
                 End Try
 
+                Try
+                    ExecSql(con, "SET SESSION aria_sort_buffer_size = 268435456")
+                Catch ex As Exception
+                    LogChange("Sort buffer was not changed: " & ex.Message)
+                End Try
+
                 For Each t As String In tables
                     Try
-                        ExecSql(con, $"REPAIR TABLE mysql.`{t}`")
+                        Using cmd As New MySqlCommand($"REPAIR TABLE mysql.`{t}`", con)
+                            cmd.CommandTimeout = 300
+                            Using r As MySqlDataReader = cmd.ExecuteReader()
+                                While r.Read()
+                                    If String.Equals(r("Msg_type").ToString(), "error", StringComparison.OrdinalIgnoreCase) Then
+                                        LogChange($"Repair of mysql.{t} reported: {r("Msg_text")}")
+                                    End If
+                                End While
+                            End Using
+                        End Using
                     Catch ex As Exception
                         LogChange($"Repair of mysql.{t} failed: {ex.Message}")
                     End Try
@@ -415,7 +431,7 @@ Friend Module ServerTransfer
                 ExecSql(con, "FLUSH PRIVILEGES")
             End Using
 
-            LogChange("Damaged MySQL system tables were repaired")
+            LogChange("Repair of the MySQL system tables was run")
             Return True
         Catch ex As Exception
             LogChange("Repair failed: " & ex.Message)
@@ -437,8 +453,6 @@ Friend Module ServerTransfer
                     Debug.WriteLine("No old account: " & ex.Message)
                 End Try
 
-                RebuildAccountTable(con)
-
                 Dim appUser As String = fixedUser
                 Dim appPass As String = fixedPass
 
@@ -446,6 +460,17 @@ Friend Module ServerTransfer
                     appUser = "mda_" & RandomText(8)
                     appPass = RandomText(20)
                 End If
+
+
+                For Each h As String In New String() {"localhost", "127.0.0.1", hostPattern}
+                    CreateAccount(con, appUser, appPass, h, $"ALL PRIVILEGES ON `{db}`.*")
+                    CreateAccount(con, PAIR_USER, PairPassword(pin), h, $"SELECT ON `{PAIR_DB}`.*")
+                Next
+
+                RebuildAccountTable(con)
+
+                ExecSql(con, $"REPLACE INTO `{PAIR_DB}`.app_account (id, username, password, db_name) VALUES (1, @p0, @p1, @p2)",
+                        appUser, appPass, db)
 
                 If oldUser <> "" AndAlso oldUser <> appUser Then
                     Try
@@ -456,14 +481,6 @@ Friend Module ServerTransfer
                         LogChange("Old database account was not removed: " & ex.Message)
                     End Try
                 End If
-
-                For Each h As String In New String() {"localhost", "127.0.0.1", hostPattern}
-                    CreateAccount(con, appUser, appPass, h, $"ALL PRIVILEGES ON `{db}`.*")
-                    CreateAccount(con, PAIR_USER, PairPassword(pin), h, $"SELECT ON `{PAIR_DB}`.*")
-                Next
-
-                ExecSql(con, $"REPLACE INTO `{PAIR_DB}`.app_account (id, username, password, db_name) VALUES (1, @p0, @p1, @p2)",
-                        appUser, appPass, db)
 
                 ExecSql(con, "FLUSH PRIVILEGES")
 
@@ -483,7 +500,7 @@ Friend Module ServerTransfer
                 End If
 
                 Return "The MySQL system files are damaged and could not be repaired automatically. " &
-                       "Stop MySQL and repair the folder xampp\mysql\data\mysql with aria_chk." & vbCrLf & vbCrLf & ex.Message
+                       "Stop MySQL and replace the folder mysql\data\mysql with the copy in mysql\backup\mysql." & vbCrLf & vbCrLf & ex.Message
             End If
 
             If GetMySqlErrorNumber(ex) = 1045 Then
