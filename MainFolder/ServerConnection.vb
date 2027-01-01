@@ -40,18 +40,14 @@ Public Class ServerConnection
         Public Property Database As String
     End Class
 
-
     Private Sub UpdateIPInDatabase(connectionString As String)
         Try
 
             Dim currentIP As String = GlobalVarsModule.GetLocalIPAddress()
 
-
             If Not String.IsNullOrEmpty(GlobalVarsModule.CurrentUserID) Then
                 GlobalVarsModule.UpdateUserIP(currentIP, GlobalVarsModule.CurrentUserID, GlobalVarsModule.GlobalRole)
             End If
-
-
 
         Catch ex As Exception
 
@@ -87,7 +83,6 @@ Public Class ServerConnection
         btnrequest.Enabled = False
         ServerTransfer.StartMonitor()
 
-
         Try
             Dim filePath As String = Application.StartupPath & "\Resources\pikit.png"
             If File.Exists(filePath) Then
@@ -102,11 +97,17 @@ Public Class ServerConnection
             MessageBox.Show("Error loading pikit.png for ServerConnection Form: " & ex.Message, "Image Load Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
 
-
     End Sub
 
     Private Async Sub ServerConnection_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
         Try
+            SetBusy(True)
+            SetStatus("Checking the server... please wait.", infoColor)
+            Await ServerTransfer.StartupCheckAsync()
+            SetBusy(False)
+            txtserver.Text = My.Settings.Server
+            SetStatus("Not tested yet.", infoColor)
+
             If adminPin = "" AndAlso Not Await AuthenticateAdminAsync() Then
                 Close()
                 Return
@@ -114,6 +115,7 @@ Public Class ServerConnection
 
             Await ShowDeviceRoleAsync()
         Catch ex As Exception
+            SetBusy(False)
             SetStatus("✘ " & ex.Message, errColor)
         End Try
     End Sub
@@ -127,18 +129,13 @@ Public Class ServerConnection
         ApplyEditState()
     End Sub
 
-
-
-
-
     Public Async Function AuthenticateAdminAsync() As Task(Of Boolean)
 
         If IsServerDevice() Then Return VerifyLocalAdmin()
 
         Dim hasPin As Boolean = File.Exists(GetDataFilePath(PIN_FILE))
 
-
-        If Not hasPin AndAlso IsLocalMySqlRunning() Then
+        If Not hasPin AndAlso Await EnsureMySqlRunningAsync() Then
             Dim ask As DialogResult = MessageBox.Show(
                 "MySQL is running on this computer." & vbCrLf & vbCrLf &
                 "Will THIS computer be the SERVER?" & vbCrLf & vbCrLf &
@@ -148,13 +145,11 @@ Public Class ServerConnection
             If ask = DialogResult.Yes Then Return CreateAdminPin()
         End If
 
-
         Application.UseWaitCursor = True
         Dim hosts As List(Of String) = Await FindOtherServersAsync()
         Application.UseWaitCursor = False
 
         If hosts.Count > 0 Then Return Await PairWithServerAsync(hosts)
-
 
         If hasPin Then Return VerifyLocalAdmin()
 
@@ -170,32 +165,45 @@ Public Class ServerConnection
 
         If Not File.Exists(pinFile) Then Return CreateAdminPin()
 
-        For attempt As Integer = 1 To MAX_PIN_ATTEMPTS
-            Dim pin As String = AskSecret("Administrator Access", "Enter the administrator PIN to open the connection settings.")
+        Do
+            If Not WaitForPinLockout() Then Return False
+
+            Dim pin As String = AskSecret("Administrator Access", "Enter the administrator PIN to open the connection settings.", True)
             If pin Is Nothing Then Return False
+            If pin = FORGOT_PIN Then Return ResetForgottenPin()
 
             If VerifyPin(pinFile, pin) Then
+                ClearWrongPins()
                 adminPin = pin
                 Return True
             End If
 
             LogChange("Wrong administrator PIN entered")
-            MessageBox.Show($"Incorrect PIN. {MAX_PIN_ATTEMPTS - attempt} attempt(s) left.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        Next
-
-        Return False
+            Dim attemptsLeft As Integer = RegisterWrongPin(MAX_PIN_ATTEMPTS)
+            If attemptsLeft > 0 Then
+                MessageBox.Show($"Incorrect PIN. {attemptsLeft} attempt(s) left.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End If
+        Loop
     End Function
 
     Private Async Function PairWithServerAsync(hosts As List(Of String)) As Task(Of Boolean)
-        For attempt As Integer = 1 To MAX_PIN_ATTEMPTS
-            Dim pin As String = AskSecret("Administrator Access", "Enter the administrator PIN of the SERVER computer.")
+        Do
+            If Not WaitForPinLockout() Then Return False
+
+            Dim pin As String = AskSecret("Administrator Access", "Enter the administrator PIN of the SERVER computer.", True)
             If pin Is Nothing Then Return False
+            If pin = FORGOT_PIN Then
+                MessageBox.Show("Reset the PIN on the SERVER computer first, then type the new PIN here.",
+                                "Forgot PIN", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return False
+            End If
 
             Application.UseWaitCursor = True
             Dim info As PairInfo = Await TryPairAsync(hosts, pin)
             Application.UseWaitCursor = False
 
             If info IsNot Nothing Then
+                ClearWrongPins()
                 adminPin = pin
                 pairedInfo = info
                 isClient = True
@@ -205,30 +213,32 @@ Public Class ServerConnection
                 Return True
             End If
 
-
             Dim pinFile As String = GetDataFilePath(PIN_FILE)
             If IsLocalMySqlRunning() AndAlso File.Exists(pinFile) AndAlso VerifyPin(pinFile, pin) Then
+                ClearWrongPins()
                 adminPin = pin
                 Return True
             End If
 
             LogChange("Wrong server administrator PIN entered")
 
-            Dim msg As String = "Incorrect PIN. It must be the same as the administrator PIN of the server computer."
             If lastPairError = 1129 OrElse lastPairError = 1130 Then
-                msg = "The server does not allow this computer. On the server computer, click SET UP THIS COMPUTER AS SERVER again."
+                MessageBox.Show("The server does not allow this computer. On the server computer, click SET UP THIS COMPUTER AS SERVER again.",
+                                "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Else
+                Dim attemptsLeft As Integer = RegisterWrongPin(MAX_PIN_ATTEMPTS)
+                If attemptsLeft > 0 Then
+                    MessageBox.Show("Incorrect PIN. It must be the same as the administrator PIN of the server computer." & vbCrLf &
+                                    $"{attemptsLeft} attempt(s) left.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                End If
             End If
-
-            MessageBox.Show($"{msg}{vbCrLf}{MAX_PIN_ATTEMPTS - attempt} attempt(s) left.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        Next
-
-        Return False
+        Loop
     End Function
 
     Private Function CreateAdminPin() As Boolean
         Do
             Dim p1 As String = AskSecret("Create Administrator PIN",
-                                         "No administrator PIN is set yet." & vbCrLf &
+                                         "Create a new administrator PIN." & vbCrLf &
                                          $"Create a PIN (at least {MIN_PIN_LENGTH} characters). You will need it every time you open this window.")
             If p1 Is Nothing Then Return False
 
@@ -248,10 +258,42 @@ Public Class ServerConnection
             If Not SavePin(p1) Then Return False
 
             adminPin = p1
+            ClearWrongPins()
             LogChange("Administrator PIN created")
+            SyncPairPassword(p1)
             Return True
         Loop
     End Function
+
+    Private Function ResetForgottenPin() As Boolean
+        Dim ask As DialogResult = MessageBox.Show(Me,
+            "Create a new administrator PIN?" & vbCrLf & vbCrLf &
+            "Click YES on the Windows message that appears.",
+            "Forgot PIN", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+        If ask <> DialogResult.Yes Then Return False
+
+        If Not ConfirmWindowsAdmin() Then Return False
+
+        LogChange("Forgotten PIN: creating a new one")
+        Return CreateAdminPin()
+    End Function
+
+    Private Sub SyncPairPassword(pin As String)
+        Dim rootPwd As String = ""
+
+        If CheckLocalRoot("") <> "" Then
+            If Not IsServerDevice() Then Return
+            rootPwd = AskSecret("MySQL Administrator",
+                                "Enter the MySQL root password to finish the PIN change.")
+        End If
+
+        If rootPwd Is Nothing OrElse UpdatePairPassword(rootPwd, pin) <> "" Then
+            If IsServerDevice() Then
+                MessageBox.Show(Me, "The PIN was saved. Please click SET UP AGAIN so other computers can use it.",
+                                "Set Up Again", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End If
+        End If
+    End Sub
 
     Private Function SavePin(pin As String) As Boolean
         Try
@@ -264,9 +306,6 @@ Public Class ServerConnection
             Return False
         End Try
     End Function
-
-
-
 
     Private Function ReadPairing(host As String, pin As String) As PairInfo
         Try
@@ -369,7 +408,7 @@ Public Class ServerConnection
             Dim ownIp As String = GetOwnIPv4()
             If ownIp <> "" Then txtserver.Text = ownIp
 
-            If Not IsLocalMySqlRunning() Then
+            If Not Await EnsureMySqlRunningAsync() Then
                 SetStatus("This device is the server, but MySQL is not running. Start MySQL in XAMPP.", errColor)
                 Return
             End If
@@ -390,14 +429,35 @@ Public Class ServerConnection
         If IsLocalMySqlRunning() Then
             Dim ownIp As String = GetOwnIPv4()
             If ownIp <> "" Then txtserver.Text = ownIp
+
+            Dim pin As String = adminPin
+            Dim info As PairInfo = Await Task.Run(Function() ReadPairing("127.0.0.1", pin))
+            If info IsNot Nothing Then
+                Dim ask As DialogResult = MessageBox.Show(Me,
+                    "This computer has a server database account." & vbCrLf & vbCrLf &
+                    "Was THIS computer the SERVER? Click NO if another computer is the server.",
+                    "Restore Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+
+                If ask = DialogResult.Yes Then
+                    SetServerRole(True)
+                    My.Settings.Server = "127.0.0.1"
+                    My.Settings.Username = info.User
+                    My.Settings.Password = info.Password
+                    My.Settings.Database = info.Database
+                    My.Settings.Save()
+                    GlobalVarsModule.RefreshConnectionString()
+                    ApplyRoleLabels()
+                    FillFields(ownIp, info)
+                    SetStatus("✔ This device is the SERVER. Click SAVE AND CONNECT.", okColor)
+                    Return
+                End If
+            End If
+
             SetStatus("Click SET UP THIS COMPUTER AS SERVER.", infoColor)
         Else
             SetStatus("Click FIND SERVER to search for the server computer.", infoColor)
         End If
     End Function
-
-
-
 
     Private Sub SetStatus(text As String, color As Color)
         lblstatus.Text = text
@@ -460,7 +520,6 @@ Public Class ServerConnection
         End Try
     End Function
 
-
     Private Async Function ScanSubnetAsync(prefix As String) As Task(Of List(Of String))
         Dim hosts(253) As String
         Dim probes(253) As Task(Of Boolean)
@@ -520,7 +579,6 @@ Public Class ServerConnection
         End If
     End Sub
 
-
     Private Function IsThisComputer(server As String) As Boolean
         Return server = "127.0.0.1" OrElse
                String.Equals(server, "localhost", StringComparison.OrdinalIgnoreCase) OrElse
@@ -559,6 +617,7 @@ Public Class ServerConnection
 
         SetBusy(True)
         SetStatus("Testing connection...", infoColor)
+        If isSelfServer Then Await EnsureMySqlRunningAsync()
 
         Dim errMsg As String = Await Task.Run(Function() TryConnect(server, username, password, database))
 
@@ -589,6 +648,7 @@ Public Class ServerConnection
 
         SetBusy(True)
         SetStatus("Connecting...", infoColor)
+        If isSelfServer Then Await EnsureMySqlRunningAsync()
 
         Dim errMsg As String = Await Task.Run(Function() TryConnect(server, username, password, database))
 
@@ -629,13 +689,10 @@ Public Class ServerConnection
         login.Show()
     End Sub
 
-
-
-
     Private Async Sub btnsetup_Click(sender As Object, e As EventArgs) Handles btnsetup.Click
         Dim ask As DialogResult = MessageBox.Show(
             "Use this ONLY on the server computer (the one running MySQL / XAMPP)." & vbCrLf & vbCrLf &
-            "It will generate a NEW database username and password. Other computers must click FIND SERVER again after this." & vbCrLf & vbCrLf &
+            "The existing database account is kept. If a new one has to be made, other computers must click FIND SERVER again." & vbCrLf & vbCrLf &
             "Continue?",
             "Set Up Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
         If ask <> DialogResult.Yes Then Return
@@ -697,9 +754,17 @@ Public Class ServerConnection
 
         SetBusy(True)
         SetStatus("Setting up the server... please wait.", infoColor)
+        Await EnsureMySqlRunningAsync()
+
+        Dim keepUser As String = ""
+        Dim keepPass As String = ""
+        If IsServerDevice() AndAlso If(My.Settings.Username, "").StartsWith("mda_") Then
+            keepUser = My.Settings.Username
+            keepPass = My.Settings.Password
+        End If
 
         Dim pin As String = adminPin
-        Dim errMsg As String = Await Task.Run(Function() SetupServerAccount(rootPwd, pin, db, hostPattern))
+        Dim errMsg As String = Await Task.Run(Function() SetupServerAccount(rootPwd, pin, db, hostPattern, keepUser, keepPass))
 
         Dim info As PairInfo = Nothing
         If errMsg = "" Then info = Await Task.Run(Function() ReadPairing("127.0.0.1", pin))
@@ -718,7 +783,8 @@ Public Class ServerConnection
         End If
 
         Try
-            File.WriteAllText(GetDataFilePath(SERVER_FILE), "server")
+            SetServerRole(True)
+            ClearTransferLock()
         Catch ex As Exception
             SetStatus("✘ Could not mark this device as server: " & ex.Message, errColor)
             Return
@@ -729,7 +795,6 @@ Public Class ServerConnection
 
         LogChange($"Server database account set up (User={info.User}, Database={db}, Allowed={hostPattern})")
 
-
         My.Settings.Server = "127.0.0.1"
         My.Settings.Username = info.User
         My.Settings.Password = info.Password
@@ -738,10 +803,9 @@ Public Class ServerConnection
         GlobalVarsModule.RefreshConnectionString()
 
         SetStatus("✔ This device is now the SERVER. Click SAVE AND CONNECT.", okColor)
-        MessageBox.Show(Me, $"Setup complete. New database username: {info.User}" & vbCrLf & vbCrLf &
+        MessageBox.Show(Me, $"Setup complete. Database username: {info.User}" & vbCrLf & vbCrLf &
                         "This PC is the SERVER. Click SAVE AND CONNECT.", "Setup Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
-
 
     Private Async Sub btnrequest_Click(sender As Object, e As EventArgs) Handles btnrequest.Click
         If transferWaiting Then
@@ -751,7 +815,12 @@ Public Class ServerConnection
 
         If Not isClient OrElse pairedInfo Is Nothing Then Return
 
-        If Not IsLocalMySqlRunning() Then
+        SetStatus("Starting MySQL... please wait.", infoColor)
+        btnrequest.Enabled = False
+        Dim mysqlReady As Boolean = Await EnsureMySqlRunningAsync()
+        btnrequest.Enabled = True
+
+        If Not mysqlReady Then
             SetStatus("✘ Open XAMPP on this computer and start MySQL first.", errColor)
             Return
         End If

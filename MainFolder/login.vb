@@ -6,15 +6,93 @@ Imports System.ComponentModel
 
 Public Class login
 
-    'shettt, kapagoddddddd''''''''''''''''''''
     Private allowExit As Boolean = False
+
+    Private Const MAX_LOGIN_ATTEMPTS As Integer = 3
+    Private Const LOGIN_LOCKOUT_SECONDS As Integer = 15
+    Private Const LOGIN_LOCK_FILE As String = "login.lock"
+
+    Private Sub ReadLoginLock(ByRef failedCount As Integer, ByRef lockedUntil As Long)
+        failedCount = 0
+        lockedUntil = 0
+        Try
+            Dim parts() As String = File.ReadAllText(ServerTransfer.GetDataFilePath(LOGIN_LOCK_FILE)).Split("|"c)
+            If parts.Length <> 2 Then Return
+            Integer.TryParse(parts(0), failedCount)
+            Long.TryParse(parts(1), lockedUntil)
+        Catch
+        End Try
+    End Sub
+
+    Private Sub WriteLoginLock(failedCount As Integer, lockedUntil As Long)
+        Try
+            File.WriteAllText(ServerTransfer.GetDataFilePath(LOGIN_LOCK_FILE), $"{failedCount}|{lockedUntil}")
+        Catch ex As Exception
+            ServerTransfer.LogChange("Login lock was not saved: " & ex.Message)
+        End Try
+    End Sub
+
+    Private Function LoginLockSecondsLeft() As Integer
+        Dim failedCount As Integer = 0
+        Dim lockedUntil As Long = 0
+        ReadLoginLock(failedCount, lockedUntil)
+
+        Dim seconds As Double = TimeSpan.FromTicks(lockedUntil - DateTime.UtcNow.Ticks).TotalSeconds
+        If seconds <= 0 Then Return 0
+        Return CInt(Math.Min(Math.Ceiling(seconds), LOGIN_LOCKOUT_SECONDS))
+    End Function
+
+    Private Sub UpdateCountdown()
+        Dim secondsLeft As Integer = LoginLockSecondsLeft()
+        Dim locked As Boolean = secondsLeft > 0
+
+        txtuser.Enabled = Not locked
+        txtpass.Enabled = Not locked
+        btnlogin.Enabled = Not locked
+        lblcountdown.Visible = locked
+        PictureBox1.Enabled = Not locked
+
+        If locked Then
+            lblcountdown.Text = $"Too many wrong attempts. Try again in {secondsLeft} second(s)."
+            logintimer.Start()
+        ElseIf logintimer.Enabled Then
+            logintimer.Stop()
+            txtuser.Focus()
+        End If
+    End Sub
+
+    Private Sub RegisterFailedLogin()
+        Dim failedCount As Integer = 0
+        Dim lockedUntil As Long = 0
+        ReadLoginLock(failedCount, lockedUntil)
+        failedCount += 1
+
+        If failedCount >= MAX_LOGIN_ATTEMPTS Then
+            WriteLoginLock(0, DateTime.UtcNow.AddSeconds(LOGIN_LOCKOUT_SECONDS).Ticks)
+            txtpass.Clear()
+            UpdateCountdown()
+        Else
+            WriteLoginLock(failedCount, 0)
+            MessageBox.Show($"Invalid Username or Password. {MAX_LOGIN_ATTEMPTS - failedCount} attempt(s) left.", "Login Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            txtpass.Clear()
+        End If
+    End Sub
+
+    Private Sub logintimer_Tick(sender As Object, e As EventArgs) Handles logintimer.Tick
+        UpdateCountdown()
+    End Sub
+
     Public Sub clear()
         txtpass.Text = ""
         txtuser.Text = ""
     End Sub
 
-
     Private Sub btnlogin_Click(sender As Object, e As EventArgs) Handles btnlogin.Click
+        If LoginLockSecondsLeft() > 0 Then
+            UpdateCountdown()
+            Return
+        End If
+
         Dim currentDeviceIP As String = GlobalVarsModule.GetLocalIPAddress()
 
         If Not String.IsNullOrEmpty(GlobalVarsModule.CurrentUserID) Then
@@ -35,7 +113,6 @@ Public Class login
             MessageBox.Show("Please enter both Username and Password.", "Login Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Exit Sub
         End If
-
 
         Using con As New MySqlConnection(GlobalVarsModule.connectionString)
             Dim comsus As String =
@@ -80,6 +157,7 @@ Public Class login
                         End If
                     End Using
 
+                    WriteLoginLock(0, 0)
 
                     If isLoggedInStatus = 1 Then
                         GlobalVarsModule.LogAudit("LOGIN BLOCKED (Is Logged In)", "LOGIN FORM",
@@ -95,14 +173,12 @@ Public Class login
                         Exit Sub
                     End If
 
-
                     Dim updateQuery As String = $"UPDATE {updateTable} SET CurrentIP = @newIP, is_logged_in = 1 WHERE Username = @username"
                     Using updateCmd As New MySqlCommand(updateQuery, con)
                         updateCmd.Parameters.AddWithValue("@newIP", currentDeviceIP)
                         updateCmd.Parameters.AddWithValue("@username", User)
                         updateCmd.ExecuteNonQuery()
                     End Using
-
 
                     GlobalVarsModule.GlobalRole = role
                     GlobalVarsModule.GlobalUsername = User
@@ -116,7 +192,6 @@ Public Class login
 
                     MessageBox.Show($"Welcome, {User}! You are logged in as {role}.", "Login Successful", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
-
                     If GlobalVarsModule.ActiveMainForm IsNot Nothing Then
                         If Not GlobalVarsModule.ActiveMainForm.IsDisposed Then
                             GlobalVarsModule.ActiveMainForm.Close()
@@ -124,12 +199,10 @@ Public Class login
                         GlobalVarsModule.ActiveMainForm = Nothing
                     End If
 
-
                     Dim activeMain As New MainForm()
                     GlobalVarsModule.ActiveMainForm = activeMain
                     activeMain.Show()
                     activeMain.ResetToMainDashboard()
-
 
                     Me.Hide()
 
@@ -177,7 +250,6 @@ Public Class login
                             activeMain.BorrowLimitToolStripMenuItem.Visible = False
                             Borrowing.view_link.Visible = False
 
-
                             For Each form In Application.OpenForms
                                 If TypeOf form Is Penalty Then
                                     DirectCast(form, Penalty).refreshpenalty()
@@ -195,13 +267,8 @@ Public Class login
                         End If
                     Next
 
-
                     Try
                         System.Threading.Tasks.Task.Run(Sub()
-                                                            'Try
-                                                            '    SmsNotifier.ProcessPenaltyNotifications()
-                                                            'Catch
-                                                            'End Try
                                                         End Sub)
                     Catch
                     End Try
@@ -233,8 +300,6 @@ TryBorrower:
                 activeMain_borrower.Hide()
             End If
         End If
-
-
 
         Dim Username_borrower As String = txtuser.Text.Trim()
         Dim Password_borrower As String = txtpass.Text.Trim()
@@ -270,6 +335,8 @@ TryBorrower:
                     reader_borrower = cmd_borrower.ExecuteReader()
 
                     If reader_borrower.Read() Then
+                        WriteLoginLock(0, 0)
+
                         Dim userEmail_borrower As String = reader_borrower("Email").ToString()
                         Dim borrowerID As String = reader_borrower("BorrowerID").ToString()
                         Dim borrowerType As String = reader_borrower("BorrowerType").ToString()
@@ -305,7 +372,6 @@ TryBorrower:
 
                         If Not GlobalVarsModule.IsBorrowerStillTimedIn(borrowerID) Then
 
-
                             If String.IsNullOrWhiteSpace(borrowerID) Then
                                 MessageBox.Show("Borrower ID is missing. Auto Time-In cancelled to prevent NULL record.", "System Protection", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                                 Exit Sub
@@ -315,7 +381,6 @@ TryBorrower:
                                 MessageBox.Show("Borrower type is invalid. Auto Time-In cancelled to prevent NULL record.", "System Protection", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                                 Exit Sub
                             End If
-
 
                             Dim lrn As Object = If(borrowerType = "Student", borrowerID, CType(DBNull.Value, Object))
                             Dim employeeNo As Object = If(borrowerType = "Teacher", borrowerID, CType(DBNull.Value, Object))
@@ -391,7 +456,6 @@ TryBorrower:
                         borrowingForm_borrower.TopLevel = False
                         borrowingForm_borrower.BringToFront()
                         activeMain_borrower.Panel_dash.Controls.Add(borrowingForm_borrower)
-                        'borrowingForm_borrower.SetupBorrowerFields()
                         borrowingForm_borrower.Show()
 
                         Try
@@ -399,31 +463,18 @@ TryBorrower:
                         Catch
                         End Try
 
-                        'If borrowerType = "Student" Or borrowerType = "student" Then
-                        '    borrowingForm_borrower.lblnotesu.Text = "Input your LRN."
-                        'ElseIf borrowerType = "Teacher" Or borrowerType = "teacher" Then
-                        '    borrowingForm_borrower.lblnotesu.Text = "Input your Employee No."
-                        'Else
-                        '    borrowingForm_borrower.lblnotesu.Text = ""
-                        'End If
-
                         activeMain_borrower.lblform.Text = "BORROWING FORM"
                         activeMain_borrower.Show()
                         Me.Hide()
 
                         Try
                             System.Threading.Tasks.Task.Run(Sub()
-                                                                'Try
-                                                                '    SmsNotifier.ProcessPenaltyNotifications()
-                                                                'Catch
-                                                                'End Try
                                                             End Sub)
                         Catch
                         End Try
 
                     Else
-                        MessageBox.Show("Invalid Username or Password.", "Login Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                        txtpass.Clear()
+                        RegisterFailedLogin()
                     End If
 
                 Catch ex As MySqlException
@@ -444,16 +495,16 @@ TryBorrower:
             End Using
         End Using
 
-
     End Sub
 
-
-
-    Private Sub login_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+    Private Async Sub login_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         If GlobalVarsModule.IsInDesignMode(Me) Then Return
 
-        'TopMost = True
+        UpdateCountdown()
+
+        Await ServerTransfer.StartupCheckAsync()
+
         MainForm.Refresh()
         Me.KeyPreview = True
         txtpass.PasswordChar = "•"
@@ -473,7 +524,6 @@ TryBorrower:
             MessageBox.Show("Error loading pikit.png: " & ex.Message, "Image Load Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
 
-
         Dim con As New MySqlConnection(GlobalVarsModule.connectionString)
         Dim com As New MySqlCommand("SELECT COUNT(*) FROM superadmin_tbl WHERE Role = 'Librarian'", con)
 
@@ -488,13 +538,14 @@ TryBorrower:
 
             End If
         Catch ex As Exception
-            MessageBox.Show("Errort: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+
+            ServerTransfer.ShowDatabaseError(ex)
+
         Finally
             If con.State = ConnectionState.Open Then
                 con.Close()
             End If
         End Try
-
 
     End Sub
 
@@ -550,7 +601,6 @@ TryBorrower:
 
     End Sub
 
-
     Private Sub btnlogin_MouseHover(sender As Object, e As EventArgs) Handles btnlogin.MouseHover
 
         Cursor = Cursors.Hand
@@ -562,7 +612,6 @@ TryBorrower:
         Cursor = Cursors.Default
 
     End Sub
-
 
     Private Sub PictureBox1_MouseHover_1(sender As Object, e As EventArgs) Handles PictureBox1.MouseHover
 
@@ -579,8 +628,8 @@ TryBorrower:
     Private Sub LinkLabel2_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs)
 
         Dim frm As New BorrowerCreateAccount
-        frm.Show
-        Hide
+        frm.Show()
+        Hide()
 
     End Sub
 

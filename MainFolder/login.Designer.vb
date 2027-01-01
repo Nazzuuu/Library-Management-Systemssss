@@ -1,9 +1,8 @@
-﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
+﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class login
     Inherits System.Windows.Forms.Form
 
-    'Form overrides dispose to clean up the component list.
-    <System.Diagnostics.DebuggerNonUserCode()> _
+    <System.Diagnostics.DebuggerNonUserCode()>
     Protected Overrides Sub Dispose(ByVal disposing As Boolean)
         Try
             If disposing AndAlso components IsNot Nothing Then
@@ -14,13 +13,9 @@ Partial Class login
         End Try
     End Sub
 
-    'Required by the Windows Form Designer
     Private components As System.ComponentModel.IContainer
 
-    'NOTE: The following procedure is required by the Windows Form Designer
-    'It can be modified using the Windows Form Designer.  
-    'Do not modify it using the code editor.
-    <System.Diagnostics.DebuggerStepThrough()> _
+    <System.Diagnostics.DebuggerStepThrough()>
     Private Sub InitializeComponent()
         components = New ComponentModel.Container()
         Dim CustomizableEdges1 As Guna.UI2.WinForms.Suite.CustomizableEdges = New Guna.UI2.WinForms.Suite.CustomizableEdges()
@@ -46,14 +41,22 @@ Partial Class login
         PictureBox1 = New PictureBox()
         LinkLabel1 = New LinkLabel()
         LinkLabel3 = New LinkLabel()
+        lblcountdown = New Label()
+        logintimer = New Timer(components)
         Panel1.SuspendLayout()
         CType(Guna2CirclePictureBox1, ComponentModel.ISupportInitialize).BeginInit()
         Panel_btnlogin.SuspendLayout()
         CType(PictureBox1, ComponentModel.ISupportInitialize).BeginInit()
         SuspendLayout()
-        ' 
-        ' txtuser
-        ' 
+        lblcountdown.Font = New Font("Tahoma", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
+        lblcountdown.ForeColor = Color.Firebrick
+        lblcountdown.Location = New Point(0, 286)
+        lblcountdown.Name = "lblcountdown"
+        lblcountdown.Size = New Size(482, 22)
+        lblcountdown.TabIndex = 80
+        lblcountdown.TextAlign = ContentAlignment.MiddleCenter
+        lblcountdown.Visible = False
+        logintimer.Interval = 500
         txtuser.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtuser.BorderRadius = 14
         txtuser.CustomizableEdges = CustomizableEdges1
@@ -74,9 +77,6 @@ Partial Class login
         txtuser.ShadowDecoration.CustomizableEdges = CustomizableEdges2
         txtuser.Size = New Size(238, 28)
         txtuser.TabIndex = 0
-        ' 
-        ' txtpass
-        ' 
         txtpass.BorderColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         txtpass.BorderRadius = 14
         txtpass.CustomizableEdges = CustomizableEdges3
@@ -97,31 +97,22 @@ Partial Class login
         txtpass.ShadowDecoration.CustomizableEdges = CustomizableEdges4
         txtpass.Size = New Size(238, 28)
         txtpass.TabIndex = 1
-        ' 
-        ' Label1
-        ' 
         Label1.AutoSize = True
-        Label1.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
+        Label1.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
         Label1.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Label1.Location = New Point(63, 112)
         Label1.Name = "Label1"
         Label1.Size = New Size(87, 18)
         Label1.TabIndex = 2
         Label1.Text = "Username:"
-        ' 
-        ' Label2
-        ' 
         Label2.AutoSize = True
-        Label2.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
+        Label2.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
         Label2.ForeColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Label2.Location = New Point(63, 159)
         Label2.Name = "Label2"
         Label2.Size = New Size(81, 18)
         Label2.TabIndex = 3
         Label2.Text = "Password:"
-        ' 
-        ' btnlogin
-        ' 
         btnlogin.BorderRadius = 15
         btnlogin.CustomizableEdges = CustomizableEdges5
         btnlogin.DisabledState.BorderColor = Color.DarkGray
@@ -129,7 +120,7 @@ Partial Class login
         btnlogin.DisabledState.FillColor = Color.FromArgb(CByte(169), CByte(169), CByte(169))
         btnlogin.DisabledState.ForeColor = Color.FromArgb(CByte(141), CByte(141), CByte(141))
         btnlogin.FillColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
-        btnlogin.Font = New Font("Baskerville Old Face", 12F, FontStyle.Bold)
+        btnlogin.Font = New Font("Baskerville Old Face", 12.0F, FontStyle.Bold)
         btnlogin.ForeColor = Color.White
         btnlogin.Location = New Point(21, 12)
         btnlogin.Name = "btnlogin"
@@ -137,9 +128,6 @@ Partial Class login
         btnlogin.Size = New Size(155, 33)
         btnlogin.TabIndex = 4
         btnlogin.Text = "login"
-        ' 
-        ' Panel1
-        ' 
         Panel1.BackColor = Color.FromArgb(CByte(207), CByte(58), CByte(109))
         Panel1.Controls.Add(Guna2CirclePictureBox1)
         Panel1.Controls.Add(Guna2ControlBox1)
@@ -149,9 +137,6 @@ Partial Class login
         Panel1.Name = "Panel1"
         Panel1.Size = New Size(482, 62)
         Panel1.TabIndex = 5
-        ' 
-        ' Guna2CirclePictureBox1
-        ' 
         Guna2CirclePictureBox1.BackgroundImageLayout = ImageLayout.Stretch
         Guna2CirclePictureBox1.Image = My.Resources.Resources._494886008_1456524912004137_7599027607421552584_n1
         Guna2CirclePictureBox1.ImageRotate = 0F
@@ -163,9 +148,6 @@ Partial Class login
         Guna2CirclePictureBox1.SizeMode = PictureBoxSizeMode.StretchImage
         Guna2CirclePictureBox1.TabIndex = 9
         Guna2CirclePictureBox1.TabStop = False
-        ' 
-        ' Guna2ControlBox1
-        ' 
         Guna2ControlBox1.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         Guna2ControlBox1.CustomizableEdges = CustomizableEdges8
         Guna2ControlBox1.FillColor = Color.Transparent
@@ -175,9 +157,6 @@ Partial Class login
         Guna2ControlBox1.ShadowDecoration.CustomizableEdges = CustomizableEdges9
         Guna2ControlBox1.Size = New Size(36, 30)
         Guna2ControlBox1.TabIndex = 2
-        ' 
-        ' Label3
-        ' 
         Label3.Anchor = AnchorStyles.Top
         Label3.AutoSize = True
         Label3.Font = New Font("Baskerville Old Face", 9.75F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
@@ -187,22 +166,13 @@ Partial Class login
         Label3.Size = New Size(212, 56)
         Label3.TabIndex = 1
         Label3.Text = "Monlimar Development Academy" & vbCrLf & "    Library Management System" & vbCrLf & "                 (MDA-LMS)" & vbCrLf & "                                        "
-        ' 
-        ' Panel_btnlogin
-        ' 
         Panel_btnlogin.Controls.Add(btnlogin)
         Panel_btnlogin.Location = New Point(164, 197)
         Panel_btnlogin.Name = "Panel_btnlogin"
         Panel_btnlogin.Size = New Size(191, 57)
         Panel_btnlogin.TabIndex = 7
-        ' 
-        ' Guna2Elipse1
-        ' 
         Guna2Elipse1.BorderRadius = 9
         Guna2Elipse1.TargetControl = Me
-        ' 
-        ' PictureBox1
-        ' 
         PictureBox1.BackColor = Color.White
         PictureBox1.BackgroundImageLayout = ImageLayout.Zoom
         PictureBox1.Location = New Point(352, 159)
@@ -211,9 +181,6 @@ Partial Class login
         PictureBox1.SizeMode = PictureBoxSizeMode.Zoom
         PictureBox1.TabIndex = 8
         PictureBox1.TabStop = False
-        ' 
-        ' LinkLabel1
-        ' 
         LinkLabel1.AutoSize = True
         LinkLabel1.Font = New Font("Tahoma", 11.25F, FontStyle.Italic, GraphicsUnit.Point, CByte(0))
         LinkLabel1.Location = New Point(201, 257)
@@ -222,9 +189,6 @@ Partial Class login
         LinkLabel1.TabIndex = 78
         LinkLabel1.TabStop = True
         LinkLabel1.Text = "Forgot Password"
-        ' 
-        ' LinkLabel3
-        ' 
         LinkLabel3.AutoSize = True
         LinkLabel3.Font = New Font("Tahoma", 11.25F, FontStyle.Bold, GraphicsUnit.Point, CByte(0))
         LinkLabel3.LinkColor = Color.IndianRed
@@ -234,14 +198,12 @@ Partial Class login
         LinkLabel3.TabIndex = 79
         LinkLabel3.TabStop = True
         LinkLabel3.Text = "Time-In/Time-Out"
-        ' 
-        ' login
-        ' 
-        AutoScaleDimensions = New SizeF(7F, 15F)
+        AutoScaleDimensions = New SizeF(7.0F, 15.0F)
         AutoScaleMode = AutoScaleMode.Font
         BackColor = Color.White
         ClientSize = New Size(482, 321)
         ControlBox = False
+        Controls.Add(lblcountdown)
         Controls.Add(LinkLabel3)
         Controls.Add(LinkLabel1)
         Controls.Add(PictureBox1)
@@ -281,4 +243,5 @@ Partial Class login
     Friend WithEvents Guna2CirclePictureBox1 As Guna.UI2.WinForms.Guna2CirclePictureBox
     Friend WithEvents LinkLabel1 As LinkLabel
     Friend WithEvents LinkLabel3 As LinkLabel
+    Friend WithEvents lblcountdown As Label
 End Class
